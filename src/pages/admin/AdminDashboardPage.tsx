@@ -46,6 +46,7 @@ import {
 import {
   collectCatalogPageDescriptors,
   mergeDescriptorWithSeo,
+  normalizeSingleLineText,
   type SeoPageDescriptor,
 } from '../../services/seoDefaults';
 import type {
@@ -136,7 +137,22 @@ export function AdminDashboardPage() {
   const modalOtherSets = useMemo(() => {
     const otherTitles = new Set<string>();
     const otherDescriptions = new Set<string>();
-    if (!modalSeoDescriptor) return { otherTitles, otherDescriptions };
+    const otherCanonicals = new Set<string>();
+    const titleUrlMap = new Map<string, string[]>();
+    const descUrlMap = new Map<string, string[]>();
+    const canonicalUrlMap = new Map<string, string[]>();
+
+    if (!modalSeoDescriptor) {
+      return {
+        otherTitles,
+        otherDescriptions,
+        otherCanonicals,
+        titleUrlMap,
+        descUrlMap,
+        canonicalUrlMap,
+      };
+    }
+
     const storedMap = new Map(seoMetadata.map((item) => [item.id, item]));
     const allDescriptors = collectCatalogPageDescriptors({
       branches,
@@ -150,12 +166,36 @@ export function AdminDashboardPage() {
     for (const d of allDescriptors) {
       if (d.seoId === modalSeoDescriptor.seoId) continue;
       const merged = mergeDescriptorWithSeo(d, storedMap.get(d.seoId));
-      const t = merged.seoTitle.trim().toLowerCase();
-      const desc = merged.metaDescription.trim().toLowerCase();
-      if (t) otherTitles.add(t);
-      if (desc) otherDescriptions.add(desc);
+      const t = normalizeSingleLineText(merged.seoTitle).toLowerCase();
+      const desc = normalizeSingleLineText(merged.metaDescription).toLowerCase();
+      const canon = normalizeSingleLineText(merged.canonicalUrl).toLowerCase();
+      if (t) {
+        otherTitles.add(t);
+        const list = titleUrlMap.get(t) || [];
+        list.push(d.pagePath);
+        titleUrlMap.set(t, list);
+      }
+      if (desc) {
+        otherDescriptions.add(desc);
+        const list = descUrlMap.get(desc) || [];
+        list.push(d.pagePath);
+        descUrlMap.set(desc, list);
+      }
+      if (canon) {
+        otherCanonicals.add(canon);
+        const list = canonicalUrlMap.get(canon) || [];
+        list.push(d.pagePath);
+        canonicalUrlMap.set(canon, list);
+      }
     }
-    return { otherTitles, otherDescriptions };
+    return {
+      otherTitles,
+      otherDescriptions,
+      otherCanonicals,
+      titleUrlMap,
+      descUrlMap,
+      canonicalUrlMap,
+    };
   }, [modalSeoDescriptor, seoMetadata, branches, semesters, subjects, papers, blogs, settings]);
 
   const handleNavigate = (next: AdminSection, openCreate = false) => {
@@ -447,6 +487,10 @@ export function AdminDashboardPage() {
           storedSeo={seoMetadata.find((item) => item.id === modalSeoDescriptor.seoId)}
           otherTitles={modalOtherSets.otherTitles}
           otherDescriptions={modalOtherSets.otherDescriptions}
+          otherCanonicals={modalOtherSets.otherCanonicals}
+          titleUrlMap={modalOtherSets.titleUrlMap}
+          descUrlMap={modalOtherSets.descUrlMap}
+          canonicalUrlMap={modalOtherSets.canonicalUrlMap}
           settings={settings}
           onSaved={async (msg) => {
             setSeoSavedToast(msg);

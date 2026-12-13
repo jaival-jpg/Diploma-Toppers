@@ -1,6 +1,10 @@
 import { useState } from 'react';
 import { CheckCircle2, Database, Loader2, Save } from 'lucide-react';
-import { initializeStandardGtuCatalog, saveWebsiteSetting } from '../../services/firestoreCatalog';
+import {
+  initializeStandardGtuCatalog,
+  saveWebsiteSetting,
+  syncAllDefaultSeo,
+} from '../../services/firestoreCatalog';
 import type { WebsiteSettingsMap } from '../../types/academic';
 
 interface WebsiteSettingsManagerProps {
@@ -61,6 +65,7 @@ export function WebsiteSettingsManager({ settings, onRefresh }: WebsiteSettingsM
         saveWebsiteSetting('contactEmail', contactEmail.trim()),
         saveWebsiteSetting('aboutContent', aboutContent.trim()),
       ]);
+      await syncAllDefaultSeo().catch(() => {});
       await onRefresh();
       setMessage('Website settings saved and synced to SEO metadata.');
     } catch (err) {

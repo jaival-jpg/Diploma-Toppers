@@ -97,6 +97,7 @@ export function SemesterPage() {
         path={`/${branchSlug || ''}/${semSlug || ''}`}
         keywords={[resolvedSeo.focusKeyword, resolvedSeo.secondaryKeywords].filter(Boolean).join(', ')}
         faqs={resolvedSeo.faqs}
+        resolvedSeo={resolvedSeo}
         breadcrumbs={
           branch && semester
             ? [

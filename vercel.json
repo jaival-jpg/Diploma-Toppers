@@ -1,7 +1,7 @@
 {
   "functions": {
     "api/page.ts": {
-      "includeFiles": "dist/index.html"
+      "includeFiles": "dist/_shell.html"
     }
   },
   "rewrites": [
@@ -13,8 +13,9 @@
     { "source": "/api/stats/downloads", "destination": "/api/paper-file?action=stats" },
     { "source": "/api/(.*)", "destination": "/api/$1" },
     { "source": "/", "destination": "/api/page?route=/" },
+    { "source": "/index.html", "destination": "/api/page?route=/" },
     {
-      "source": "/((?!assets/|index\\.html$|.*\\.(?:js|css|png|jpg|jpeg|gif|svg|ico|webp|woff2?|ttf|map|json|txt|xml)$).*)",
+      "source": "/((?!assets/|_shell\\.html$|.*\\.(?:js|css|png|jpg|jpeg|gif|svg|ico|webp|woff2?|ttf|map|json|txt|xml)$).*)",
       "destination": "/api/page?route=/$1"
     }
   ]

@@ -90,9 +90,9 @@ export function SubjectPage() {
         fallbackSubj,
         settings.siteUrl,
         origin,
-        { papers }
+        { papers, branchSubjects: subjects }
       ),
-    [fallbackBranch, fallbackSem, fallbackSubj, settings.siteUrl, origin, papers]
+    [fallbackBranch, fallbackSem, fallbackSubj, settings.siteUrl, origin, papers, subjects]
   );
   const resolvedSeo = useResolvedSeo(descriptor);
 
@@ -156,14 +156,6 @@ export function SubjectPage() {
   if (!loading && (!branch || !semester || !subject)) {
     return <NotFoundPage message="The requested subject page could not be found." />;
   }
-
-  const pageTitle = subject
-    ? `${subject.name} (${subject.code}) GTU Old Papers | DiplomaToppers`
-    : 'Subject | DiplomaToppers';
-  const pageDesc =
-    subject && branch && semester
-      ? `Download ${subject.name} (${subject.code}) GTU Summer and Winter Diploma question papers PDF for ${branch.name} ${semester.name}.`
-      : 'GTU Diploma Subject Question Papers';
 
   const renderPaperCard = (paper: Paper) => {
     if (!branch || !semester || !subject) return null;
@@ -238,6 +230,7 @@ export function SubjectPage() {
         path={`/${branchSlug || ''}/${semSlug || ''}/${subjectSlug || ''}`}
         keywords={[resolvedSeo.focusKeyword, resolvedSeo.secondaryKeywords].filter(Boolean).join(', ')}
         faqs={resolvedSeo.faqs}
+        resolvedSeo={resolvedSeo}
         breadcrumbs={
           branch && semester && subject
             ? [

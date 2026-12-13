@@ -69,6 +69,7 @@ export function BlogPostPage() {
         path={post ? `/blog/${post.slug}` : `/blog/${blogSlug || ''}`}
         keywords={[resolvedSeo.focusKeyword, resolvedSeo.secondaryKeywords].filter(Boolean).join(', ')}
         faqs={resolvedSeo.faqs}
+        resolvedSeo={resolvedSeo}
         breadcrumbs={
           post
             ? [

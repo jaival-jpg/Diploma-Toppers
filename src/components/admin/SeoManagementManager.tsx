@@ -19,6 +19,7 @@ import { syncAllDefaultSeo } from '../../services/firestoreCatalog';
 import {
   collectCatalogPageDescriptors,
   mergeDescriptorWithSeo,
+  normalizeSingleLineText,
   type SeoPageDescriptor,
 } from '../../services/seoDefaults';
 import type {
@@ -51,8 +52,14 @@ interface CombinedSeoRow {
   stored?: SeoMetadata;
   missingDescription: boolean;
   missingTitle: boolean;
+  missingH1: boolean;
+  missingIntro: boolean;
   duplicateTitle: boolean;
   duplicateDescription: boolean;
+  duplicateCanonical: boolean;
+  conflictingTitleUrls: string[];
+  conflictingDescUrls: string[];
+  conflictingCanonicalUrls: string[];
   report: SeoAnalyzerReport;
 }
 
@@ -160,7 +167,9 @@ export function SeoManagementManager({
     typeof window !== 'undefined' &&
     ['localhost', '127.0.0.1'].includes(window.location.hostname.toLowerCase());
 
-  const combinedRows = useMemo<CombinedSeoRow[]>(() => {
+  const [inspectorOpen, setInspectorOpen] = useState(true);
+
+  const { combinedRows, titleUrlMap, descUrlMap, canonicalUrlMap } = useMemo(() => {
     const storedMap = new Map(seoMetadata.map((item) => [item.id, item]));
     const descriptors = collectCatalogPageDescriptors({
       branches,
@@ -178,38 +187,88 @@ export function SeoManagementManager({
       return { descriptor, seo, stored };
     });
 
-    const titleCounts = new Map<string, number>();
-    const descCounts = new Map<string, number>();
+    const tUrlMap = new Map<string, string[]>();
+    const dUrlMap = new Map<string, string[]>();
+    const cUrlMap = new Map<string, string[]>();
     for (const item of baseList) {
-      const tKey = item.seo.seoTitle.trim().toLowerCase();
-      if (tKey) titleCounts.set(tKey, (titleCounts.get(tKey) || 0) + 1);
-      const dKey = item.seo.metaDescription.trim().toLowerCase();
-      if (dKey) descCounts.set(dKey, (descCounts.get(dKey) || 0) + 1);
+      const tKey = normalizeSingleLineText(item.seo.seoTitle).toLowerCase();
+      if (tKey) {
+        const list = tUrlMap.get(tKey) || [];
+        list.push(item.descriptor.pagePath);
+        tUrlMap.set(tKey, list);
+      }
+      const dKey = normalizeSingleLineText(item.seo.metaDescription).toLowerCase();
+      if (dKey) {
+        const list = dUrlMap.get(dKey) || [];
+        list.push(item.descriptor.pagePath);
+        dUrlMap.set(dKey, list);
+      }
+      const cKey = normalizeSingleLineText(item.seo.canonicalUrl).toLowerCase();
+      if (cKey) {
+        const list = cUrlMap.get(cKey) || [];
+        list.push(item.descriptor.pagePath);
+        cUrlMap.set(cKey, list);
+      }
     }
 
-    return baseList.map(({ descriptor, seo, stored }) => {
-      const normTitle = seo.seoTitle.trim().toLowerCase();
-      const normDesc = seo.metaDescription.trim().toLowerCase();
-      const duplicateTitle = Boolean(normTitle && (titleCounts.get(normTitle) || 0) > 1);
-      const duplicateDescription = Boolean(normDesc && (descCounts.get(normDesc) || 0) > 1);
+    const rows: CombinedSeoRow[] = baseList.map(({ descriptor, seo, stored }) => {
+      const normTitle = normalizeSingleLineText(seo.seoTitle).toLowerCase();
+      const normDesc = normalizeSingleLineText(seo.metaDescription).toLowerCase();
+      const normCanonical = normalizeSingleLineText(seo.canonicalUrl).toLowerCase();
+
+      const conflictingTitleUrls = (normTitle ? tUrlMap.get(normTitle) || [] : []).filter(
+        (p) => p !== descriptor.pagePath
+      );
+      const conflictingDescUrls = (normDesc ? dUrlMap.get(normDesc) || [] : []).filter(
+        (p) => p !== descriptor.pagePath
+      );
+      const conflictingCanonicalUrls = (normCanonical ? cUrlMap.get(normCanonical) || [] : []).filter(
+        (p) => p !== descriptor.pagePath
+      );
+
+      const duplicateTitle = conflictingTitleUrls.length > 0;
+      const duplicateDescription = conflictingDescUrls.length > 0;
+      const duplicateCanonical = conflictingCanonicalUrls.length > 0;
+
       const report = analyzePageSeo({
         seo,
         descriptor,
         duplicateTitle,
         duplicateDescription,
+        duplicateCanonical,
+        conflictingTitleUrls,
+        conflictingDescUrls,
+        conflictingCanonicalUrls,
+        ogTitle: seo.ogTitle,
+        ogDescription: seo.ogDescription,
+        robotsIndex: descriptor.isPublished && seo.robotsIndex,
+        robotsFollow: descriptor.isPublished && seo.robotsFollow,
       });
 
       return {
         descriptor,
         seo,
         stored,
-        missingTitle: !seo.seoTitle.trim(),
-        missingDescription: !seo.metaDescription.trim(),
+        missingTitle: !normalizeSingleLineText(seo.seoTitle),
+        missingDescription: !normalizeSingleLineText(seo.metaDescription),
+        missingH1: !normalizeSingleLineText(seo.h1Heading),
+        missingIntro: !seo.mainIntro.trim(),
         duplicateTitle,
         duplicateDescription,
+        duplicateCanonical,
+        conflictingTitleUrls,
+        conflictingDescUrls,
+        conflictingCanonicalUrls,
         report,
       };
     });
+
+    return {
+      combinedRows: rows,
+      titleUrlMap: tUrlMap,
+      descUrlMap: dUrlMap,
+      canonicalUrlMap: cUrlMap,
+    };
   }, [branches, semesters, subjects, papers, blogs, seoMetadata, settings.siteUrl, settings.siteDescription]);
 
   const editingRow = useMemo(
@@ -220,14 +279,17 @@ export function SeoManagementManager({
   const otherSetsForEditor = useMemo(() => {
     const otherTitles = new Set<string>();
     const otherDescriptions = new Set<string>();
+    const otherCanonicals = new Set<string>();
     for (const r of combinedRows) {
       if (editingRow && r.descriptor.seoId === editingRow.descriptor.seoId) continue;
-      const t = r.seo.seoTitle.trim().toLowerCase();
-      const d = r.seo.metaDescription.trim().toLowerCase();
+      const t = normalizeSingleLineText(r.seo.seoTitle).toLowerCase();
+      const d = normalizeSingleLineText(r.seo.metaDescription).toLowerCase();
+      const c = normalizeSingleLineText(r.seo.canonicalUrl).toLowerCase();
       if (t) otherTitles.add(t);
       if (d) otherDescriptions.add(d);
+      if (c) otherCanonicals.add(c);
     }
-    return { otherTitles, otherDescriptions };
+    return { otherTitles, otherDescriptions, otherCanonicals };
   }, [combinedRows, editingRow]);
 
   const stats = useMemo(() => {
@@ -235,17 +297,46 @@ export function SeoManagementManager({
     const indexed = combinedRows.filter((r) => r.descriptor.isPublished && r.seo.robotsIndex).length;
     const noindex = total - indexed;
     const issues = combinedRows.filter((r) => r.report.failedCount > 0).length;
-    const duplicates = combinedRows.filter((r) => r.duplicateTitle || r.duplicateDescription).length;
+    const duplicates = combinedRows.filter(
+      (r) => r.duplicateTitle || r.duplicateDescription || r.duplicateCanonical
+    ).length;
     const customized = combinedRows.filter((r) => r.seo.isCustomized).length;
     return { total, indexed, noindex, issues, duplicates, customized };
   }, [combinedRows]);
+
+  const conflictRows = useMemo(
+    () =>
+      combinedRows.filter(
+        (r) =>
+          r.duplicateTitle ||
+          r.duplicateDescription ||
+          r.duplicateCanonical ||
+          r.report.failedCount > 0
+      ),
+    [combinedRows]
+  );
 
   const filteredRows = useMemo(() => {
     const q = searchText.trim().toLowerCase();
     return combinedRows.filter((row) => {
       if (typeFilter !== 'ALL' && row.descriptor.pageType !== typeFilter) return false;
-      if (issueFilter === 'MISSING' && !row.missingDescription && !row.missingTitle) return false;
-      if (issueFilter === 'DUPLICATE' && !row.duplicateTitle && !row.duplicateDescription) return false;
+      if (
+        issueFilter === 'MISSING' &&
+        !row.missingDescription &&
+        !row.missingTitle &&
+        !row.missingH1 &&
+        !row.missingIntro
+      ) {
+        return false;
+      }
+      if (
+        issueFilter === 'DUPLICATE' &&
+        !row.duplicateTitle &&
+        !row.duplicateDescription &&
+        !row.duplicateCanonical
+      ) {
+        return false;
+      }
       if (issueFilter === 'THIN_CONTENT' && row.report.wordCount >= 75) return false;
       if (issueFilter === 'CUSTOMIZED' && !row.seo.isCustomized) return false;
       if (issueFilter === 'NOINDEX' && row.descriptor.isPublished && row.seo.robotsIndex) return false;
@@ -453,6 +544,10 @@ export function SeoManagementManager({
           storedSeo={editingRow.stored}
           otherTitles={otherSetsForEditor.otherTitles}
           otherDescriptions={otherSetsForEditor.otherDescriptions}
+          otherCanonicals={otherSetsForEditor.otherCanonicals}
+          titleUrlMap={titleUrlMap}
+          descUrlMap={descUrlMap}
+          canonicalUrlMap={canonicalUrlMap}
           settings={settings}
           onSaved={async (msg) => {
             setStatusMessage(msg);
@@ -461,6 +556,124 @@ export function SeoManagementManager({
           }}
           onClose={() => setEditingSeoId(null)}
         />
+      )}
+
+      {/* Conflict & Duplicate Inspector */}
+      {conflictRows.length > 0 && (
+        <div className="rounded-2xl border border-amber-200 bg-amber-50/60 p-4 dark:border-amber-900/50 dark:bg-amber-950/20">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-bold text-amber-900 dark:text-amber-200">
+              <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+              <span>
+                Conflict &amp; Duplicate Inspector ({conflictRows.length} page
+                {conflictRows.length === 1 ? '' : 's'} need attention · {stats.duplicates} duplicate
+                {stats.duplicates === 1 ? '' : 's'})
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setInspectorOpen((prev) => !prev)}
+              className="rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-amber-900 hover:bg-amber-50 dark:border-amber-800 dark:bg-slate-900 dark:text-amber-200"
+            >
+              {inspectorOpen ? 'Hide Inspector' : 'Show Inspector'}
+            </button>
+          </div>
+
+          {inspectorOpen && (
+            <div className="mt-3 max-h-[320px] space-y-2 overflow-y-auto pr-1">
+              {conflictRows.map((row) => {
+                const failedChecks = row.report.checks.filter((c) => c.status === 'fail');
+                return (
+                  <div
+                    key={row.descriptor.seoId}
+                    className="flex flex-col gap-2 rounded-xl border border-amber-200/80 bg-white p-3 text-xs sm:flex-row sm:items-start sm:justify-between dark:border-slate-800 dark:bg-slate-900"
+                  >
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-bold text-[#202124] dark:text-white">
+                          {row.seo.pageName}
+                        </span>
+                        <span className="font-mono text-[11px] text-[#1769D2] dark:text-blue-400">
+                          {row.descriptor.pagePath}
+                        </span>
+                        <span
+                          className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                            row.seo.isCustomized
+                              ? 'bg-blue-50 text-[#1769D2] dark:bg-blue-950/60 dark:text-blue-300'
+                              : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                          }`}
+                        >
+                          {row.seo.isCustomized ? 'Manually Customized' : 'Auto-Generated'}
+                        </span>
+                      </div>
+
+                      {row.duplicateTitle && (
+                        <div className="text-[11px] text-red-700 dark:text-red-300">
+                          <span className="font-semibold">Duplicate Title:</span> &ldquo;{row.seo.seoTitle}&rdquo; · Also used on{' '}
+                          <span className="font-mono">
+                            {row.conflictingTitleUrls.slice(0, 3).join(', ')}
+                            {row.conflictingTitleUrls.length > 3
+                              ? ` (+${row.conflictingTitleUrls.length - 3} more)`
+                              : ''}
+                          </span>
+                        </div>
+                      )}
+
+                      {row.duplicateDescription && (
+                        <div className="text-[11px] text-red-700 dark:text-red-300">
+                          <span className="font-semibold">Duplicate Description:</span> &ldquo;
+                          {row.seo.metaDescription.slice(0, 90)}
+                          {row.seo.metaDescription.length > 90 ? '...' : ''}&rdquo; · Also used on{' '}
+                          <span className="font-mono">
+                            {row.conflictingDescUrls.slice(0, 3).join(', ')}
+                            {row.conflictingDescUrls.length > 3
+                              ? ` (+${row.conflictingDescUrls.length - 3} more)`
+                              : ''}
+                          </span>
+                        </div>
+                      )}
+
+                      {row.duplicateCanonical && (
+                        <div className="text-[11px] text-red-700 dark:text-red-300">
+                          <span className="font-semibold">Duplicate Canonical:</span>{' '}
+                          <span className="font-mono">{row.seo.canonicalUrl}</span> · Also used on{' '}
+                          <span className="font-mono">
+                            {row.conflictingCanonicalUrls.slice(0, 3).join(', ')}
+                            {row.conflictingCanonicalUrls.length > 3
+                              ? ` (+${row.conflictingCanonicalUrls.length - 3} more)`
+                              : ''}
+                          </span>
+                        </div>
+                      )}
+
+                      {!row.duplicateTitle &&
+                        !row.duplicateDescription &&
+                        !row.duplicateCanonical &&
+                        failedChecks.length > 0 && (
+                          <div className="text-[11px] text-amber-800 dark:text-amber-200">
+                            {failedChecks.map((c) => `${c.label}: ${c.detail}`).join(' | ')}
+                          </div>
+                        )}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingSeoId(row.descriptor.seoId);
+                        setStatusMessage(null);
+                        setError(null);
+                      }}
+                      className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-[#202124] transition-colors hover:border-[#1769D2] hover:text-[#1769D2] dark:border-slate-700 dark:text-slate-200"
+                    >
+                      <Edit2 className="h-3.5 w-3.5" />
+                      <span>Edit SEO</span>
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
       )}
 
       {/* Search & Filter Controls */}
@@ -536,6 +749,7 @@ export function SeoManagementManager({
                         {row.seo.isCustomized ? 'Custom SEO' : 'Auto-Generated'}
                         {row.duplicateTitle && ' · Duplicate Title'}
                         {row.duplicateDescription && ' · Duplicate Desc'}
+                        {row.duplicateCanonical && ' · Duplicate Canonical'}
                         {(row.missingDescription || row.missingTitle) && ' · Missing Meta'}
                       </div>
                     </td>

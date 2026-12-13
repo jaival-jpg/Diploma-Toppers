@@ -1,7 +1,12 @@
 import { useEffect } from 'react';
 import { useCatalog } from '../contexts/CatalogContext';
-import { normalizeHttpOrigin, normalizePagePath, resolveSiteOrigin } from '../services/seoDefaults';
-import type { SeoFaqItem } from '../types/academic';
+import {
+  normalizeHttpOrigin,
+  normalizePagePath,
+  normalizeSingleLineText,
+  resolveSiteOrigin,
+} from '../services/seoDefaults';
+import type { SeoFaqItem, SeoMetadata } from '../types/academic';
 
 interface BreadcrumbEntry {
   name: string;
@@ -16,6 +21,7 @@ interface SeoHeadProps {
   faqs?: SeoFaqItem[];
   breadcrumbs?: BreadcrumbEntry[];
   noindex?: boolean;
+  resolvedSeo?: SeoMetadata;
   paperSchema?: {
     name: string;
     datePublished?: string;
@@ -38,6 +44,7 @@ export function SeoHead({
   faqs,
   breadcrumbs,
   noindex = false,
+  resolvedSeo,
   paperSchema,
   articleSchema,
 }: SeoHeadProps) {
@@ -47,28 +54,42 @@ export function SeoHead({
     const normalizedPath = normalizePagePath(path);
     const dbRecord = noindex
       ? undefined
-      : seoMetadata.find((item) => normalizePagePath(item.pagePath) === normalizedPath);
+      : resolvedSeo ||
+        seoMetadata.find((item) => normalizePagePath(item.pagePath) === normalizedPath);
+
+    const activeCustomRecord =
+      dbRecord && dbRecord.isCustomized ? dbRecord : undefined;
 
     const baseOrigin = resolveSiteOrigin(settings.siteUrl, window.location.origin);
     const defaultCanonical =
       normalizedPath === '/' ? `${baseOrigin}/` : `${baseOrigin}${normalizedPath}`;
 
-    const effectiveTitle = (dbRecord?.seoTitle && dbRecord.seoTitle.trim()) || title;
-    const effectiveDescription =
-      (dbRecord?.metaDescription && dbRecord.metaDescription.trim()) || description;
-    const dbCanonical = dbRecord?.canonicalUrl?.trim();
+    const effectiveTitle = normalizeSingleLineText(
+      resolvedSeo?.seoTitle || activeCustomRecord?.seoTitle || title
+    );
+    const effectiveDescription = normalizeSingleLineText(
+      resolvedSeo?.metaDescription || activeCustomRecord?.metaDescription || description
+    );
+    const candidateCanonical = (resolvedSeo?.canonicalUrl || activeCustomRecord?.canonicalUrl || '').trim();
     const effectiveCanonical =
-      dbCanonical && normalizeHttpOrigin(dbCanonical) ? dbCanonical : defaultCanonical;
-    const effectiveOgTitle =
-      (dbRecord?.ogTitle && dbRecord.ogTitle.trim()) || effectiveTitle;
-    const effectiveOgDescription =
-      (dbRecord?.ogDescription && dbRecord.ogDescription.trim()) || effectiveDescription;
+      candidateCanonical && normalizeHttpOrigin(candidateCanonical)
+        ? candidateCanonical
+        : defaultCanonical;
+
+    const effectiveOgTitle = normalizeSingleLineText(
+      resolvedSeo?.ogTitle || activeCustomRecord?.ogTitle || effectiveTitle
+    );
+    const effectiveOgDescription = normalizeSingleLineText(
+      resolvedSeo?.ogDescription || activeCustomRecord?.ogDescription || effectiveDescription
+    );
     const effectiveOgImage =
-      (dbRecord?.ogImageUrl && dbRecord.ogImageUrl.trim()) || articleSchema?.image || '';
+      (resolvedSeo?.ogImageUrl || activeCustomRecord?.ogImageUrl || '').trim() ||
+      articleSchema?.image ||
+      '';
 
     const combinedKeywords = [
-      dbRecord?.focusKeyword?.trim(),
-      dbRecord?.secondaryKeywords?.trim(),
+      (resolvedSeo?.focusKeyword || activeCustomRecord?.focusKeyword || '').trim(),
+      (resolvedSeo?.secondaryKeywords || activeCustomRecord?.secondaryKeywords || '').trim(),
       keywords?.trim(),
     ]
       .filter(Boolean)
@@ -76,15 +97,26 @@ export function SeoHead({
       .join(', ');
 
     const effectiveFaqs =
-      dbRecord?.faqs && dbRecord.faqs.length > 0
-        ? dbRecord.faqs
+      resolvedSeo?.faqs && resolvedSeo.faqs.length > 0
+        ? resolvedSeo.faqs
+        : activeCustomRecord?.faqs && activeCustomRecord.faqs.length > 0
+        ? activeCustomRecord.faqs
         : faqs || [];
+
+    const effectiveIndex = resolvedSeo
+      ? resolvedSeo.robotsIndex
+      : dbRecord
+      ? dbRecord.robotsIndex
+      : true;
+    const effectiveFollow = resolvedSeo
+      ? resolvedSeo.robotsFollow
+      : dbRecord
+      ? dbRecord.robotsFollow
+      : true;
 
     const robotsDirective = noindex
       ? 'noindex, nofollow'
-      : dbRecord
-      ? `${dbRecord.robotsIndex ? 'index' : 'noindex'}, ${dbRecord.robotsFollow ? 'follow' : 'nofollow'}`
-      : 'index, follow';
+      : `${effectiveIndex ? 'index' : 'noindex'}, ${effectiveFollow ? 'follow' : 'nofollow'}`;
 
     document.title = effectiveTitle;
 
@@ -126,6 +158,8 @@ export function SeoHead({
       removeMeta('meta[name="twitter:image"]');
     }
 
+    // Only update google-site-verification if a valid token is configured in Website Settings;
+    // never delete an existing verification meta tag baked into index.html.
     const rawVerif = settings.googleVerification?.trim() || '';
     const verifMatch = rawVerif.match(/content=["']([^"']+)["']/i);
     const verifToken = (verifMatch?.[1] || rawVerif).trim();
@@ -136,8 +170,6 @@ export function SeoHead({
         'google-site-verification',
         verifToken
       );
-    } else {
-      removeMeta('meta[name="google-site-verification"]');
     }
 
     let canonicalLink = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
@@ -225,6 +257,7 @@ export function SeoHead({
     faqs,
     breadcrumbs,
     noindex,
+    resolvedSeo,
     paperSchema,
     articleSchema,
     settings,

@@ -31,7 +31,7 @@ export const STATIC_PUBLIC_PAGES: StaticPageSeoSeed[] = [
     id: 'about',
     name: 'About Us',
     path: '/about',
-    seoTitle: 'About Us | DiplomaToppers — GTU Diploma Question Papers',
+    seoTitle: 'About Us | DiplomaToppers',
     metaDescription:
       'Learn how DiplomaToppers organizes GTU Diploma Engineering previous year Summer and Winter question papers by branch, semester, and subject code.',
     focusKeyword: 'DiplomaToppers GTU Diploma question papers',
@@ -46,7 +46,7 @@ export const STATIC_PUBLIC_PAGES: StaticPageSeoSeed[] = [
       'Direct Summer and Winter PDF Access',
     ],
     mainIntro:
-      'DiplomaToppers is a student-focused academic archive built for Gujarat Technological University (GTU) Diploma Engineering students across Gujarat.',
+      'DiplomaToppers is a student-focused academic archive built for Gujarat Technological University (GTU) Diploma Engineering students across Gujarat. Finding past question papers during semester exam preparation should be fast, reliable, and free from broken redirects or confusing login prompts. Our platform brings together verified Summer and Winter examination question papers sorted systematically by branch code, semester number (Semesters 1 through 6), and official GTU subject code so diploma learners can revise real question formats, weightage patterns, and numerical problems efficiently.',
     detailedContent:
       'Preparing for GTU semester examinations becomes significantly clearer when students can review authentic past question papers instead of guessing question formats. DiplomaToppers indexes verified Summer and Winter examination PDFs cleanly under each engineering branch, semester (Semesters 1 through 6), and subject code.\n\nEvery subject page separates Summer and Winter sessions chronologically and connects related subjects across branches so students studying common GTU courses can locate practice papers without broken links or registration walls.',
     faqs: [
@@ -67,7 +67,7 @@ export const STATIC_PUBLIC_PAGES: StaticPageSeoSeed[] = [
     id: 'contact',
     name: 'Contact Us',
     path: '/contact',
-    seoTitle: 'Contact Us | DiplomaToppers Paper Requests & Support',
+    seoTitle: 'Contact Us | DiplomaToppers',
     metaDescription:
       'Contact DiplomaToppers to request missing GTU Diploma question papers, report subject code corrections, or submit academic feedback.',
     focusKeyword: 'Contact DiplomaToppers GTU paper request',
@@ -82,7 +82,7 @@ export const STATIC_PUBLIC_PAGES: StaticPageSeoSeed[] = [
       'Editorial Review Process',
     ],
     mainIntro:
-      'Reach out to our academic team if you need a specific GTU Diploma Summer or Winter paper uploaded or spot a subject metadata issue.',
+      'Reach out to the DiplomaToppers academic team whenever you need a missing GTU Diploma Engineering Summer or Winter question paper uploaded or notice a subject code or PDF correction. Students preparing for Semesters 1 to 6 across Computer, Civil, Electrical, and Mechanical Engineering frequently rely on exact paper sets for revision. By sharing your branch name, semester number, official GTU subject code, and examination session, our administrators can verify the syllabus mapping and publish clean PDF resources promptly for all students.',
     detailedContent:
       'To help us locate and publish the exact question paper quickly, include your Engineering Branch name, Semester number (1 to 6), Subject Name, GTU Subject Code, and Examination Session (Summer or Winter along with the year).\n\nRequests are reviewed regularly so active subjects receive complete historical paper sets across both Summer and Winter GTU examination cycles.',
     faqs: [
@@ -118,7 +118,7 @@ export const STATIC_PUBLIC_PAGES: StaticPageSeoSeed[] = [
       'Third-Party Ad Network Cookies',
     ],
     mainIntro:
-      'DiplomaToppers provides free public access to GTU Diploma study resources without requiring student login accounts or collecting personal profiles.',
+      'DiplomaToppers provides free public access to GTU Diploma Engineering study resources without requiring student login accounts, email sign-ups, or personal profile creation. Students across Gujarat can browse branches, semesters, subjects, and study articles and download examination question paper PDFs completely anonymously. This Privacy Policy explains how aggregate server request logs, non-identifying paper download counts, and optional third-party advertising cookies operate on our website so every visitor knows how minimal technical data is handled responsibly.',
     detailedContent:
       'Students can browse branches, semesters, subjects, study guides, and download examination PDFs anonymously. We record only aggregate per-paper download counts so popular subjects and recent exam papers remain visible.\n\nIf third-party advertising banners are enabled on public pages, advertising partners may use standard browser cookies in accordance with their own privacy policies to deliver relevant ad creatives.',
     faqs: [
@@ -149,7 +149,7 @@ export const STATIC_PUBLIC_PAGES: StaticPageSeoSeed[] = [
       'Respecting Infrastructure Fair Use',
     ],
     mainIntro:
-      'By browsing or downloading study resources on DiplomaToppers, you agree to use hosted question papers strictly for personal academic study and exam preparation.',
+      'By browsing or downloading study resources on DiplomaToppers, you agree to use hosted GTU Diploma Engineering question papers, syllabus summaries, and study articles strictly for personal academic study and examination preparation. Students, teachers, and study groups are welcome to share direct links to branch, semester, and subject archives for non-commercial learning. Automated scraping, bulk mirror harvesting, commercial resale of PDFs, or server misuse is prohibited to keep fast, uninterrupted access available for every GTU diploma student.',
     detailedContent:
       'All question papers, subject directories, and study articles published on DiplomaToppers are organized to help Gujarat Technological University Diploma Engineering students practice real exam formats.\n\nAutomated scraping bots, bulk commercial redistribution, or attempts to tamper with server endpoints are prohibited to keep download speeds fast and reliable for genuine students.',
     faqs: [
@@ -180,7 +180,7 @@ export const STATIC_PUBLIC_PAGES: StaticPageSeoSeed[] = [
       'Accuracy of Archived Question Papers',
     ],
     mainIntro:
-      'DiplomaToppers is an independent student educational platform and is not officially affiliated with Gujarat Technological University (GTU).',
+      'DiplomaToppers is an independent student educational platform created to make GTU Diploma Engineering previous year question papers easier to locate and study, and is not officially affiliated with Gujarat Technological University (GTU). While administrators organize every branch, semester, subject code, and Summer or Winter paper PDF carefully, official curriculum revisions, updated exam patterns, marking schemes, and examination timetables are published exclusively by GTU. Students should always verify current academic circulars and syllabus notices from official university channels before appearing in exams.',
     detailedContent:
       'While administrators carefully organize question papers by branch, semester, and subject code, curriculum revisions, syllabus updates, and exam timetables are issued exclusively by Gujarat Technological University.\n\nStudents should cross-check current subject codes, updated syllabus weightage, and examination schedules with official GTU university circulars before final exam preparation.',
     faqs: [
@@ -217,6 +217,36 @@ export interface SeoPageDescriptor {
   hasInternalLinks: boolean;
   isPublished: boolean;
   entityUpdatedAt?: string;
+}
+
+export function cleanTemplateValue(val?: string): string {
+  if (!val || typeof val !== 'string') return '';
+  return val
+    .replace(/\{[^}]*\}/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function normalizeSingleLineText(val?: string): string {
+  if (!val || typeof val !== 'string') return '';
+  return val.replace(/\s+/g, ' ').trim();
+}
+
+export function cleanBranchName(branchName?: string): string {
+  const cleaned = cleanTemplateValue(branchName)
+    .replace(/^Diploma\s+(?:in\s+)?/i, '')
+    .trim();
+  return cleaned || cleanTemplateValue(branchName) || 'Engineering';
+}
+
+export function formatSubjectWithCode(name?: string, code?: string): string {
+  const cleanName = cleanTemplateValue(name) || 'GTU Subject';
+  const cleanCode = cleanTemplateValue(code);
+  if (!cleanCode || cleanCode === '0000000') return cleanName;
+  if (cleanName.toUpperCase().includes(cleanCode.toUpperCase())) {
+    return cleanName;
+  }
+  return `${cleanName} (${cleanCode})`;
 }
 
 export function getSeoDocId(pageType: SeoPageType, pageReferenceId: string): string {
@@ -270,8 +300,8 @@ export function buildCanonicalUrl(
   return norm === '/' ? `${base}/` : `${base}${norm}`;
 }
 
-function summarizeSessions(papers: Paper[]): string {
-  if (papers.length === 0) return 'Summer and Winter';
+function summarizeRealSessions(papers: Paper[]): string {
+  if (papers.length === 0) return '';
   const labels = Array.from(
     new Set(
       [...papers]
@@ -281,6 +311,16 @@ function summarizeSessions(papers: Paper[]): string {
     )
   );
   return labels.join(', ');
+}
+
+function describeSemesterStage(semNum: number): string {
+  if (semNum <= 2) {
+    return 'foundational engineering science, mathematics, and core technical principles';
+  }
+  if (semNum <= 4) {
+    return 'intermediate department-core theory, practical problem solving, and system concepts';
+  }
+  return 'advanced applied engineering subjects, design problems, and final-year diploma topics';
 }
 
 export function buildHomeSeoDefaults(
@@ -298,19 +338,22 @@ export function buildHomeSeoDefaults(
   const branchCount = stats?.branchCount ?? 4;
   const subjectCount = stats?.subjectCount ?? 0;
   const paperCount = stats?.paperCount ?? 0;
-  const branchSample =
+  const cleanBranches =
     stats?.branchNames && stats.branchNames.length > 0
-      ? stats.branchNames.join(', ')
-      : 'Computer, Civil, Electrical, and Mechanical Engineering';
+      ? stats.branchNames.map((b) => cleanBranchName(b))
+      : ['Computer Engineering', 'Civil Engineering', 'Electrical Engineering', 'Mechanical Engineering'];
+  const branchSample = cleanBranches.join(', ');
 
   const description =
-    siteDescription?.trim() ||
-    'Download GTU Diploma Engineering previous year Summer and Winter question papers organized by branch, semester, and subject code on DiplomaToppers.';
+    normalizeSingleLineText(siteDescription) ||
+    `Browse GTU Diploma previous year Summer and Winter question papers PDF across ${branchCount} engineering branches (${branchSample}) for Semesters 1 to 6 on DiplomaToppers.`;
 
-  const catalogSentence =
+  const liveInventoryClause =
     paperCount > 0
-      ? `Currently indexing ${paperCount} verified question papers across ${subjectCount} subjects in ${branchCount} engineering branches (${branchSample}).`
-      : `Organizes GTU Diploma question papers across ${branchSample} for Semesters 1 through 6.`;
+      ? `Our active archive currently organizes ${paperCount} verified question paper PDF${paperCount === 1 ? '' : 's'} spanning ${subjectCount} GTU Diploma subject${subjectCount === 1 ? '' : 's'} across ${branchCount} engineering branches (${branchSample}).`
+      : `This directory covers ${branchCount} GTU Diploma Engineering branches (${branchSample}) structured cleanly across Semesters 1 through 6 as subjects and question papers are published.`;
+
+  const mainIntro = `Explore Gujarat Technological University (GTU) Diploma Engineering previous year Summer and Winter question papers organized cleanly by branch, semester, and official subject code. ${liveInventoryClause} Instead of hunting across scattered links or outdated folders, students can open any engineering stream from Semester 1 to Semester 6, compare Summer and Winter examination cycles side by side, view PDFs directly inside the browser, and download copies for timed practice before GTU semester exams.`;
 
   return {
     seoId: getSeoDocId('home', 'home'),
@@ -318,12 +361,12 @@ export function buildHomeSeoDefaults(
     pageReferenceId: 'home',
     pageName: 'Homepage',
     pagePath,
-    defaultTitle: 'GTU Diploma Previous Year Question Papers PDF | DiplomaToppers',
+    defaultTitle: 'GTU Diploma All Previous year papers PDF | All Branch & Semester',
     defaultDescription: description,
     defaultCanonical: buildCanonicalUrl(pagePath, siteUrl, fallbackOrigin),
     defaultFocusKeyword: 'GTU diploma previous year question papers',
     defaultSecondaryKeywords:
-      'gtu diploma old question papers, gtu summer winter paper pdf, gtu computer engineering question papers',
+      'gtu diploma old question papers pdf, gtu summer winter paper pdf, gtu diploma all branch semester papers',
     defaultH1Heading: 'GTU Diploma Old Question Papers',
     defaultH2Headings: [
       'How to Prepare Effectively with GTU Previous Year Question Papers',
@@ -333,19 +376,18 @@ export function buildHomeSeoDefaults(
       'Summer and Winter Examination Session Organization',
       'Common Subjects Across Engineering Branches',
     ],
-    defaultMainIntro:
-      'Browse verified Gujarat Technological University (GTU) Diploma Engineering Summer and Winter previous year question papers organized cleanly by branch, semester, and subject code.',
-    defaultDetailedContent: `${catalogSentence} Instead of searching scattered folders or broken links, DiplomaToppers structures every engineering stream from Semester 1 to Semester 6 with dedicated subject pages and direct PDF downloads.\n\nSolving past GTU examination papers helps diploma students identify frequently tested theoretical concepts, numerical problem styles, diagram questions, and time management strategies across Summer and Winter exam cycles. Each subject archive groups papers chronologically so you can trace recurring patterns across multiple exam sessions.`,
+    defaultMainIntro: mainIntro,
+    defaultDetailedContent: `${liveInventoryClause} Every branch hub breaks down Semesters 1 to 6 into active subjects labeled with their official GTU numeric codes so students can verify they are studying the right syllabus revision.\n\nSolving past GTU examination papers helps diploma students identify frequently tested theoretical concepts, numerical problem styles, diagram questions, and marks weightage across Summer and Winter exam cycles.`,
     defaultFaqs: [
       {
         question: 'How can I download GTU Diploma previous year question papers on DiplomaToppers?',
         answer:
-          'Select your engineering branch from the directory above, choose your semester (1 to 6), open your subject code page, and click View Paper or Download PDF on any Summer or Winter examination session.',
+          'Select your engineering branch from the directory above, choose your semester (1 to 6), open your subject code page, and click View Paper or Download PDF on any uploaded Summer or Winter examination session.',
       },
       {
         question: 'Are both Summer and Winter GTU examination papers available?',
         answer:
-          'Yes. Subject pages separate GTU Summer Examination and GTU Winter Examination papers clearly so you can filter by session and year.',
+          'Yes. Subject pages separate GTU Summer Examination and GTU Winter Examination papers clearly so you can filter uploaded papers by session and year.',
       },
       {
         question: 'Do common Semester 1 and 2 subjects appear across multiple branches?',
@@ -354,7 +396,7 @@ export function buildHomeSeoDefaults(
       },
     ],
     defaultImageAltText:
-      'DiplomaToppers GTU Diploma previous year question papers directory across engineering branches',
+      'DiplomaToppers GTU Diploma previous year question papers directory across all branches and semesters',
     hasBreadcrumbs: false,
     hasStructuredData: true,
     hasInternalLinks: true,
@@ -398,6 +440,11 @@ export function buildBlogIndexSeoDefaults(
   postCount = 0
 ): SeoPageDescriptor {
   const pagePath = '/blog';
+  const countClause =
+    postCount > 0
+      ? `Browse ${postCount} published study guide${postCount === 1 ? '' : 's'} covering question paper analysis, marks distribution strategies, and subject preparation checklists.`
+      : 'This hub organizes GTU Diploma exam preparation guides, subject revision checklists, and study strategy articles directly alongside downloadable branch and semester archives.';
+
   return {
     seoId: getSeoDocId('blog', 'index'),
     pageType: 'blog',
@@ -406,7 +453,7 @@ export function buildBlogIndexSeoDefaults(
     pagePath,
     defaultTitle: 'GTU Diploma Study Guides & Exam Preparation Blog | DiplomaToppers',
     defaultDescription:
-      'Read practical GTU Diploma Engineering study guides, previous paper preparation strategies, subject analysis, and semester tips on DiplomaToppers.',
+      'Read practical GTU Diploma Engineering study guides, previous year paper solving tips, semester checklists, and branch preparation articles on DiplomaToppers.',
     defaultCanonical: buildCanonicalUrl(pagePath, siteUrl, fallbackOrigin),
     defaultFocusKeyword: 'GTU diploma exam preparation guide',
     defaultSecondaryKeywords:
@@ -420,10 +467,7 @@ export function buildBlogIndexSeoDefaults(
       'Semester-Wise Revision Checklists',
       'Solving Previous Papers Strategically',
     ],
-    defaultMainIntro:
-      postCount > 0
-        ? `Explore ${postCount} academic guide${postCount === 1 ? '' : 's'} covering GTU Diploma question paper analysis, semester preparation methods, and subject-wise revision strategies.`
-        : 'Explore practical GTU Diploma Engineering study guides, exam strategy notes, and subject preparation articles linked directly to question paper archives.',
+    defaultMainIntro: `Explore focused GTU Diploma Engineering study articles, semester revision workflows, and previous year paper analysis tips designed for diploma students in Gujarat. ${countClause} Each article pairs practical study habits with direct links into branch, semester, and subject archives so learners can move seamlessly from exam strategy to timed practice using real Summer and Winter GTU examination papers without losing study momentum.`,
     defaultDetailedContent:
       'Our educational blog complements the DiplomaToppers question paper archive with actionable study techniques tailored to GTU Diploma Engineering students. Each article explains how to analyze previous Summer and Winter papers, prioritize repeated high-weightage concepts, and organize semester revision notes cleanly.\n\nUse the internal branch and subject links alongside each article to jump straight to official subject paper PDFs after reviewing a study method.',
     defaultFaqs: [
@@ -435,7 +479,7 @@ export function buildBlogIndexSeoDefaults(
       {
         question: 'Are blog guides linked to downloadable GTU question papers?',
         answer:
-          'Yes. Every article connects directly to relevant engineering branches, semesters, and subject question paper archives on DiplomaToppers.',
+          'Yes. Published articles link directly to relevant engineering branches, semesters, and subject question paper archives on DiplomaToppers.',
       },
     ],
     defaultImageAltText: 'GTU Diploma Engineering study guides and exam preparation blog on DiplomaToppers',
@@ -454,39 +498,44 @@ export function buildBlogPostSeoDefaults(
   siteUrl?: string,
   fallbackOrigin?: string
 ): SeoPageDescriptor {
+  const cleanTitle = cleanTemplateValue(post.title) || 'GTU Diploma Study Guide';
+  const cleanCategory = cleanTemplateValue(post.category) || 'Study Guide';
   const pagePath = `/blog/${post.slug}`;
-  const cleanExcerpt = post.excerpt.trim();
+  const cleanExcerpt = normalizeSingleLineText(post.excerpt);
+
   return {
     seoId: getSeoDocId('blog', post.id),
     pageType: 'blog',
     pageReferenceId: post.id,
-    pageName: `Blog: ${post.title}`,
+    pageName: `Blog: ${cleanTitle}`,
     pagePath,
-    defaultTitle: `${post.title} | DiplomaToppers`,
+    defaultTitle: `${cleanTitle} | DiplomaToppers`,
     defaultDescription:
       cleanExcerpt.length >= 60
         ? cleanExcerpt.slice(0, 160)
-        : `${cleanExcerpt} Read the full GTU Diploma study guide on DiplomaToppers.`.slice(0, 160),
+        : `${cleanExcerpt} Practical ${cleanCategory} advice for GTU Diploma students on DiplomaToppers.`.slice(0, 160),
     defaultCanonical: buildCanonicalUrl(pagePath, siteUrl, fallbackOrigin),
-    defaultFocusKeyword: post.title.toLowerCase().slice(0, 120),
-    defaultSecondaryKeywords: `${post.category.toLowerCase()}, gtu diploma study guide, gtu diploma previous year question papers`,
-    defaultH1Heading: post.title,
+    defaultFocusKeyword: cleanTitle.toLowerCase().slice(0, 120),
+    defaultSecondaryKeywords: `${cleanCategory.toLowerCase()}, gtu diploma study guide, gtu diploma previous year question papers`,
+    defaultH1Heading: cleanTitle,
     defaultH2Headings: [
-      `Key Takeaways: ${post.category}`,
+      `Key Takeaways: ${cleanCategory}`,
       'Recommended GTU Question Paper Practice Next Steps',
     ],
-    defaultH3Headings: ['How to Apply This Guide Before GTU Exams'],
-    defaultMainIntro: cleanExcerpt,
+    defaultH3Headings: ['Applying This Method Before GTU Exams'],
+    defaultMainIntro:
+      cleanExcerpt ||
+      `Read this ${cleanCategory} article on DiplomaToppers tailored for Gujarat Technological University (GTU) Diploma Engineering students.`,
     defaultDetailedContent: post.content.trim(),
     defaultFaqs: [
       {
-        question: `How does this ${post.category} guide help with GTU Diploma exams?`,
+        question: `How does this ${cleanCategory} guide help with GTU Diploma exams?`,
         answer:
-          'Combine the study methods outlined in this article with at least 3 to 5 previous Summer and Winter GTU question papers from your subject archive to build exam familiarity.',
+          'Combine the study methods outlined in this article with previous Summer and Winter GTU question papers from your branch and subject archive to build real exam familiarity.',
       },
     ],
     defaultImageAltText:
-      post.coverImageAlt?.trim() || `${post.title} — DiplomaToppers GTU Diploma study guide`,
+      post.coverImageAlt?.trim() || `${cleanTitle} — DiplomaToppers GTU Diploma study guide`,
     hasBreadcrumbs: true,
     hasStructuredData: true,
     hasInternalLinks: true,
@@ -502,31 +551,40 @@ export function buildBranchSeoDefaults(
   context?: { semesters?: Semester[]; subjects?: Subject[]; papers?: Paper[] }
 ): SeoPageDescriptor {
   const pagePath = `/${branch.slug}`;
-  const shortBranch = branch.name.replace(/^Diploma\s+/i, '');
+  const shortBranch = cleanBranchName(branch.name);
+  const cleanCode = cleanTemplateValue(branch.code);
   const branchSemesters = (context?.semesters || []).filter((s) => s.branchId === branch.id);
   const branchSubjects = (context?.subjects || []).filter((s) => s.branchId === branch.id);
   const branchPapers = (context?.papers || []).filter((p) => p.branchId === branch.id);
 
+  const sortedSemNums = branchSemesters
+    .map((s) => s.semesterNumber)
+    .sort((a, b) => a - b);
   const semSummary =
-    branchSemesters.length > 0
-      ? `Semesters ${branchSemesters
-          .map((s) => s.semesterNumber)
-          .sort((a, b) => a - b)
-          .join(', ')}`
-      : 'Semesters 1 to 6';
+    sortedSemNums.length > 0 ? `Semesters ${sortedSemNums.join(', ')}` : 'Semesters 1 to 6';
 
   const subjectSample =
     branchSubjects.length > 0
       ? branchSubjects
-          .slice(0, 6)
-          .map((s) => `${s.name} (${s.code})`)
+          .slice(0, 5)
+          .map((s) => formatSubjectWithCode(s.name, s.code))
           .join(', ')
       : '';
 
-  const inventoryDetail =
-    branchSubjects.length > 0
-      ? `Currently covers ${branchSubjects.length} active ${shortBranch} subjects (${subjectSample}) and ${branchPapers.length} published Summer/Winter question paper PDF${branchPapers.length === 1 ? '' : 's'}.`
-      : `Structured across ${semSummary} so new subject archives and examination PDFs appear cleanly as they are published.`;
+  const branchDescCustom = normalizeSingleLineText(branch.description);
+  const inventoryClause =
+    branchPapers.length > 0
+      ? `Right now, this branch directory lists ${branchSubjects.length} active subject${branchSubjects.length === 1 ? '' : 's'}${subjectSample ? ` including ${subjectSample}` : ''} and ${branchPapers.length} published Summer and Winter question paper PDF${branchPapers.length === 1 ? '' : 's'}.`
+      : branchSubjects.length > 0
+      ? `This branch directory currently lists ${branchSubjects.length} active subject${branchSubjects.length === 1 ? '' : 's'}${subjectSample ? ` (${subjectSample})` : ''} across ${semSummary}; question paper PDFs will appear automatically as they are uploaded.`
+      : `Semesters ${semSummary} are structured for GTU ${shortBranch} (Branch Code ${cleanCode}), with subject archives and exam PDFs displayed as they are published.`;
+
+  const mainIntro = `${branchDescCustom ? `${branchDescCustom} ` : ''}Explore Gujarat Technological University (GTU) Diploma in ${shortBranch} (Branch Code ${cleanCode}) study archives across ${semSummary}. ${inventoryClause} Choose your current semester card below to inspect syllabus subject codes, filter Summer and Winter examination sessions, and open clean PDF papers built specifically for ${shortBranch} exam preparation.`;
+
+  const defaultDescription =
+    branchPapers.length > 0
+      ? `Download ${branchPapers.length} GTU Diploma ${shortBranch} (Code ${cleanCode}) previous year question papers PDF across ${semSummary} on DiplomaToppers.`
+      : `Browse GTU Diploma ${shortBranch} (Branch Code ${cleanCode}) across ${semSummary} for subject codes and previous year question papers PDF on DiplomaToppers.`;
 
   return {
     seoId: getSeoDocId('branch', branch.id),
@@ -534,38 +592,36 @@ export function buildBranchSeoDefaults(
     pageReferenceId: branch.id,
     pageName: branch.name,
     pagePath,
-    defaultTitle: `GTU ${branch.name} Previous Year Question Papers (Code ${branch.code}) | DiplomaToppers`,
-    defaultDescription:
-      branch.description?.trim() ||
-      `Download GTU ${branch.name} (Branch Code ${branch.code}) Semester 1 to 6 previous year Summer and Winter question papers PDF on DiplomaToppers.`,
+    defaultTitle: `GTU Diploma ${shortBranch} Previous year papers PDF | All Branch & Semester`,
+    defaultDescription: defaultDescription.slice(0, 160),
     defaultCanonical: buildCanonicalUrl(pagePath, siteUrl, fallbackOrigin),
-    defaultFocusKeyword: `GTU ${branch.name} previous year question papers`,
-    defaultSecondaryKeywords: `gtu diploma ${shortBranch.toLowerCase()} old papers, gtu branch ${branch.code} question papers, gtu diploma previous year question papers`,
-    defaultH1Heading: `${branch.name} GTU Question Papers`,
+    defaultFocusKeyword: `GTU Diploma ${shortBranch} previous year question papers`,
+    defaultSecondaryKeywords: `gtu diploma ${shortBranch.toLowerCase()} old papers, gtu branch code ${cleanCode} question papers, gtu diploma previous year question papers`,
+    defaultH1Heading: `GTU Diploma ${shortBranch} Previous Year Question Papers`,
     defaultH2Headings: [
-      `${branch.name} Semester-Wise Question Paper Directory`,
-      `Exam Preparation Guide for GTU ${shortBranch} Students`,
+      `${shortBranch} (Code ${cleanCode}) Semester Directory`,
+      `Exam Preparation Strategy for GTU ${shortBranch}`,
     ],
     defaultH3Headings: [
-      `Navigating Branch Code ${branch.code} Subjects`,
-      'Comparing Summer and Winter Exam Papers',
+      `Navigating Branch Code ${cleanCode} Subjects`,
+      'Comparing Summer and Winter Exam Sessions',
     ],
-    defaultMainIntro:
-      branch.description?.trim() ||
-      `Access GTU ${branch.name} (Branch Code ${branch.code}) previous year Summer and Winter examination question papers organized across ${semSummary}.`,
-    defaultDetailedContent: `${branch.name} (GTU Branch Code ${branch.code}) students can browse semester-by-semester subject question paper archives on this page. ${inventoryDetail}\n\nTo make the most of past papers in ${shortBranch}, select your current semester card above, open each core subject code, and practice timed mock tests using alternating Summer and Winter GTU examination sessions.`,
+    defaultMainIntro: mainIntro,
+    defaultDetailedContent: `GTU Diploma ${shortBranch} (Branch Code ${cleanCode}) organizes core theory and practical subjects across ${semSummary}. ${inventoryClause}\n\nTo prepare thoroughly for ${shortBranch} university examinations, open your target semester above, check the official GTU subject code, and practice both Summer and Winter question papers under realistic time limits.`,
     defaultFaqs: [
       {
-        question: `Which semesters are available for GTU ${branch.name} (Code ${branch.code})?`,
-        answer: `${branch.name} is organized across ${semSummary}. Click any semester card on this page to view active subjects and downloadable PDF papers.`,
+        question: `Which semesters are organized under GTU Diploma ${shortBranch} (Code ${cleanCode})?`,
+        answer: `${shortBranch} covers ${semSummary}. Open any semester card on this page to browse its subjects${branchPapers.length > 0 ? ' and uploaded PDF question papers' : ''}.`,
       },
       {
-        question: `How do I find a specific subject paper in ${shortBranch}?`,
+        question: `How many subjects and papers are currently active in ${shortBranch}?`,
         answer:
-          'Open your semester first, then select the subject by its GTU subject name or numeric subject code to view all uploaded Summer and Winter PDFs.',
+          branchPapers.length > 0
+            ? `Currently ${branchSubjects.length} active subjects and ${branchPapers.length} question paper PDF${branchPapers.length === 1 ? '' : 's'} are published under GTU Branch Code ${cleanCode}.`
+            : `Currently ${branchSubjects.length} active subject${branchSubjects.length === 1 ? '' : 's'} are configured under GTU Branch Code ${cleanCode}; question paper PDFs appear automatically once uploaded by administrators.`,
       },
     ],
-    defaultImageAltText: `GTU ${branch.name} Branch Code ${branch.code} Semester 1 to 6 question papers`,
+    defaultImageAltText: `GTU Diploma ${shortBranch} Branch Code ${cleanCode} semester question papers PDF`,
     hasBreadcrumbs: true,
     hasStructuredData: true,
     hasInternalLinks: true,
@@ -582,7 +638,9 @@ export function buildSemesterSeoDefaults(
   context?: { subjects?: Subject[]; papers?: Paper[] }
 ): SeoPageDescriptor {
   const pagePath = `/${branch.slug}/semester-${semester.semesterNumber}`;
-  const shortBranch = branch.name.replace(/^Diploma\s+/i, '');
+  const shortBranch = cleanBranchName(branch.name);
+  const cleanCode = cleanTemplateValue(branch.code);
+  const semNum = semester.semesterNumber;
   const semSubjects = (context?.subjects || []).filter(
     (s) => s.branchId === branch.id && s.semesterId === semester.id
   );
@@ -592,8 +650,24 @@ export function buildSemesterSeoDefaults(
 
   const subjectNamesText =
     semSubjects.length > 0
-      ? semSubjects.map((s) => `${s.name} (${s.code})`).join(', ')
-      : `core ${shortBranch} Semester ${semester.semesterNumber} subjects`;
+      ? semSubjects.slice(0, 6).map((s) => formatSubjectWithCode(s.name, s.code)).join(', ')
+      : '';
+  const sessionsText = summarizeRealSessions(semPapers);
+  const stageFocus = describeSemesterStage(semNum);
+
+  const inventoryClause =
+    semPapers.length > 0
+      ? `This Semester ${semNum} archive currently lists ${semSubjects.length} active subject${semSubjects.length === 1 ? '' : 's'} (${subjectNamesText}) with ${semPapers.length} uploaded GTU paper PDF${semPapers.length === 1 ? '' : 's'}${sessionsText ? ` spanning ${sessionsText}` : ''}.`
+      : semSubjects.length > 0
+      ? `There are currently ${semSubjects.length} active subject${semSubjects.length === 1 ? '' : 's'} cataloged here (${subjectNamesText}), with question paper PDFs appearing automatically as exam sessions are uploaded.`
+      : `Subjects and Summer/Winter examination papers for ${shortBranch} Semester ${semNum} appear here automatically once added by administrators.`;
+
+  const mainIntro = `Browse Gujarat Technological University (GTU) Diploma in ${shortBranch} (Branch Code ${cleanCode}) Semester ${semNum} resources focused on ${stageFocus}. ${inventoryClause} Use the subject cards on this page to verify exact GTU numeric subject codes, navigate between ${shortBranch} semesters, and review past paper patterns to build a well-paced Semester ${semNum} exam study schedule.`;
+
+  const defaultDescription =
+    semPapers.length > 0
+      ? `Browse ${semSubjects.length} subjects and ${semPapers.length} GTU ${shortBranch} Semester ${semNum} previous year question papers PDF (${sessionsText || 'Summer & Winter'}) on DiplomaToppers.`
+      : `Explore GTU Diploma ${shortBranch} (Code ${cleanCode}) Semester ${semNum} subject directory${subjectNamesText ? ` including ${semSubjects.slice(0, 2).map((s) => s.name).join(', ')}` : ''} on DiplomaToppers.`;
 
   return {
     seoId: getSeoDocId('semester', semester.id),
@@ -601,36 +675,39 @@ export function buildSemesterSeoDefaults(
     pageReferenceId: semester.id,
     pageName: `${branch.name} — ${semester.name}`,
     pagePath,
-    defaultTitle: `GTU Diploma Sem ${semester.semesterNumber} ${shortBranch} Previous Year Question Papers | DiplomaToppers`,
-    defaultDescription: `Browse and download GTU ${branch.name} ${semester.name} subject-wise Summer and Winter diploma previous year question papers PDF.`,
+    defaultTitle: `GTU Diploma ${shortBranch} Semester ${semNum} Previous year papers PDF | All Branch & Semester`,
+    defaultDescription: defaultDescription.slice(0, 160),
     defaultCanonical: buildCanonicalUrl(pagePath, siteUrl, fallbackOrigin),
-    defaultFocusKeyword: `GTU Diploma Sem ${semester.semesterNumber} ${shortBranch} previous year question papers`,
-    defaultSecondaryKeywords: `gtu sem ${semester.semesterNumber} ${shortBranch.toLowerCase()} papers, gtu diploma previous year question papers`,
-    defaultH1Heading: `${branch.name} ${semester.name} Question Papers`,
+    defaultFocusKeyword: `GTU Diploma Sem ${semNum} ${shortBranch} previous year question papers`,
+    defaultSecondaryKeywords: `gtu sem ${semNum} ${shortBranch.toLowerCase()} question papers, gtu branch ${cleanCode} semester ${semNum}, gtu diploma previous year question papers`,
+    defaultH1Heading: `${shortBranch} Semester ${semNum} GTU Question Papers`,
     defaultH2Headings: [
-      `Subjects Covered in ${shortBranch} ${semester.name}`,
-      `How to Use ${semester.name} Past Papers for GTU Revision`,
+      `Active Subjects in ${shortBranch} Semester ${semNum}`,
+      `Preparing Effectively for Semester ${semNum} (${shortBranch}) Exams`,
     ],
     defaultH3Headings: [
-      `Subject Code Directory for Branch ${branch.code || ''}`.trim(),
-      'Balancing Summer and Winter Practice Sets',
+      `GTU Branch Code ${cleanCode} — Semester ${semNum} Subject List`,
+      'Reviewing Summer and Winter Paper Sets Together',
     ],
-    defaultMainIntro: `Explore active subjects and downloadable GTU Summer & Winter examination question paper PDFs for ${branch.name} ${semester.name}.`,
-    defaultDetailedContent: `This ${semester.name} hub lists ${semSubjects.length > 0 ? `${semSubjects.length} active subject${semSubjects.length === 1 ? '' : 's'} (${subjectNamesText})` : subjectNamesText} for ${branch.name}${semPapers.length > 0 ? `, with ${semPapers.length} verified question paper PDF${semPapers.length === 1 ? '' : 's'} ready for online preview and download` : ''}.\n\nReviewing all subjects of ${semester.name} together helps GTU Diploma students plan revision schedules before mid-sem and end-semester GTU exams. Open any subject card above to filter papers by Summer or Winter session and examination year.`,
+    defaultMainIntro: mainIntro,
+    defaultDetailedContent: `${shortBranch} Semester ${semNum} focuses on ${stageFocus} under GTU Branch Code ${cleanCode}. ${inventoryClause}\n\nStudying across multiple subjects in Semester ${semNum} is easier when every subject code is grouped in one directory. Open any listed subject card above or switch across Semesters 1 to 6 using the navigation links below.`,
     defaultFaqs: [
       {
-        question: `How many subjects are listed in ${branch.name} ${semester.name}?`,
+        question: `Which subjects are included in ${shortBranch} Semester ${semNum}?`,
         answer:
           semSubjects.length > 0
-            ? `There are currently ${semSubjects.length} active subjects in ${branch.name} ${semester.name}: ${subjectNamesText}.`
-            : `Subjects added by administrators for ${branch.name} ${semester.name} appear automatically on this page.`,
+            ? `Currently ${semSubjects.length} active subject${semSubjects.length === 1 ? '' : 's'} are listed for ${shortBranch} Semester ${semNum}: ${semSubjects.map((s) => formatSubjectWithCode(s.name, s.code)).join(', ')}.`
+            : `No active subjects have been added yet for ${shortBranch} Semester ${semNum}; newly published subjects appear here automatically.`,
       },
       {
-        question: `Can I switch to another semester in ${branch.name}?`,
-        answer: `Yes. Use the semester switcher links below the subject cards or return to the ${branch.name} branch page to open Semesters 1 through 6.`,
+        question: `Are question paper PDFs already available in ${shortBranch} Semester ${semNum}?`,
+        answer:
+          semPapers.length > 0
+            ? `Yes. ${semPapers.length} verified question paper PDF${semPapers.length === 1 ? '' : 's'} (${sessionsText}) are currently available across the Semester ${semNum} subjects.`
+            : `No question paper PDFs are uploaded for ${shortBranch} Semester ${semNum} yet. Open individual subjects to check updates or explore other active semesters of ${shortBranch}.`,
       },
     ],
-    defaultImageAltText: `GTU ${branch.name} ${semester.name} subject question paper directory`,
+    defaultImageAltText: `GTU Diploma ${shortBranch} Semester ${semNum} subject question papers PDF`,
     hasBreadcrumbs: true,
     hasStructuredData: true,
     hasInternalLinks: true,
@@ -645,58 +722,81 @@ export function buildSubjectSeoDefaults(
   subject: Pick<Subject, 'id' | 'name' | 'code' | 'slug' | 'description' | 'isActive' | 'updatedAt'>,
   siteUrl?: string,
   fallbackOrigin?: string,
-  context?: { papers?: Paper[] }
+  context?: { papers?: Paper[]; branchSubjects?: Subject[] }
 ): SeoPageDescriptor {
   const pagePath = `/${branch.slug}/semester-${semester.semesterNumber}/${subject.slug}`;
-  const shortBranch = branch.name.replace(/^Diploma\s+/i, '');
+  const shortBranch = cleanBranchName(branch.name);
+  const cleanCode = cleanTemplateValue(subject.code);
+  const cleanSubjectName = cleanTemplateValue(subject.name) || 'GTU Subject';
+  const subjLabel = formatSubjectWithCode(cleanSubjectName, cleanCode);
   const subjPapers = (context?.papers || []).filter((p) => p.subjectId === subject.id);
-  const sessionsText = summarizeSessions(subjPapers);
+  const sessionsText = summarizeRealSessions(subjPapers);
 
-  const countClause =
+  const duplicateNameInBranch =
+    (context?.branchSubjects || []).filter(
+      (s) =>
+        s.branchId === branch.id &&
+        cleanTemplateValue(s.name).toLowerCase() === cleanSubjectName.toLowerCase()
+    ).length > 1;
+  const titleSubjectSegment = duplicateNameInBranch
+    ? `${cleanSubjectName} (${cleanCode}) Sem ${semester.semesterNumber}`
+    : cleanSubjectName;
+
+  const customSubjDesc = normalizeSingleLineText(subject.description);
+
+  const availabilityClause =
     subjPapers.length > 0
-      ? `There are currently ${subjPapers.length} uploaded PDF paper${subjPapers.length === 1 ? '' : 's'} (${sessionsText}) available for instant viewing and download.`
-      : `New Summer and Winter PDF question papers for ${subject.name} (${subject.code}) appear here immediately once published.`;
+      ? `There are currently ${subjPapers.length} uploaded GTU PDF question paper${subjPapers.length === 1 ? '' : 's'} (${sessionsText}) ready to view online or download directly.`
+      : `There are currently 0 uploaded PDF question papers for ${subjLabel} in ${shortBranch} Semester ${semester.semesterNumber}; new Summer and Winter PDFs appear here automatically as administrators upload them.`;
+
+  const mainIntro = `${customSubjDesc ? `${customSubjDesc} ` : ''}Find Gujarat Technological University (GTU) ${subjLabel} study archive details for Diploma in ${shortBranch}, Semester ${semester.semesterNumber}. ${availabilityClause} Using past Summer and Winter papers for subject code ${cleanCode} helps students recognize unit-wise marks allocation, important derivations, short conceptual questions, and practical numerical patterns tested by GTU across recent diploma examination cycles.`;
+
+  const defaultDescription =
+    subjPapers.length > 0
+      ? `Download ${subjPapers.length} GTU ${subjLabel} (${sessionsText}) question paper PDFs for Diploma ${shortBranch} Semester ${semester.semesterNumber}.`
+      : `GTU ${subjLabel} archive for Diploma ${shortBranch} Semester ${semester.semesterNumber}: subject code details, related ${shortBranch} courses, and upcoming Summer/Winter papers.`;
+
+  const detailedStudyParagraph =
+    subjPapers.length > 0
+      ? `Practicing across all ${subjPapers.length} available session${subjPapers.length === 1 ? '' : 's'} (${sessionsText}) for ${subjLabel} in ${shortBranch} lets you compare how questions shift between Summer and Winter GTU examinations. Use the session filter tabs and year dropdown above to narrow papers or open any individual paper page.`
+      : `While no PDF question papers are uploaded for ${subjLabel} (${shortBranch} Semester ${semester.semesterNumber}) right now, you can inspect related Semester ${semester.semesterNumber} ${shortBranch} subjects below or check whether common code ${cleanCode} has shared resources in other engineering branches.`;
 
   return {
     seoId: getSeoDocId('subject', subject.id),
     pageType: 'subject',
     pageReferenceId: subject.id,
-    pageName: `${subject.name} (${subject.code})`,
+    pageName: subjLabel,
     pagePath,
-    defaultTitle: `GTU Diploma Sem ${semester.semesterNumber} ${shortBranch} ${subject.name} (${subject.code}) Previous Year Question Papers`,
-    defaultDescription:
-      subject.description?.trim() ||
-      `Download GTU ${subject.name} (${subject.code}) Summer and Winter previous year question papers PDF for ${branch.name} Semester ${semester.semesterNumber}.`,
+    defaultTitle: `GTU Diploma ${shortBranch} ${titleSubjectSegment} Previous year papers PDF | All Branch & Semester`,
+    defaultDescription: defaultDescription.slice(0, 160),
     defaultCanonical: buildCanonicalUrl(pagePath, siteUrl, fallbackOrigin),
-    defaultFocusKeyword: `GTU diploma sem ${semester.semesterNumber} ${shortBranch} ${subject.name} previous year question papers`,
-    defaultSecondaryKeywords: `gtu diploma previous year question papers, ${subject.code} question paper pdf, ${subject.name.toLowerCase()} gtu summer winter paper`,
-    defaultH1Heading: `${subject.name} (${subject.code}) — GTU Question Papers`,
+    defaultFocusKeyword: `GTU diploma sem ${semester.semesterNumber} ${shortBranch} ${cleanSubjectName} previous year question papers`,
+    defaultSecondaryKeywords: `gtu diploma previous year question papers, ${cleanCode} question paper pdf, ${cleanSubjectName.toLowerCase()} ${shortBranch.toLowerCase()} gtu paper`,
+    defaultH1Heading: `${subjLabel} — ${shortBranch} Sem ${semester.semesterNumber} GTU Papers`,
     defaultH2Headings: [
-      `GTU Summer & Winter Question Papers for ${subject.name} (${subject.code})`,
-      `How to Prepare ${subject.name} Using Past GTU Papers`,
+      `GTU Exam Papers for ${subjLabel} (${shortBranch})`,
+      `How to Revise ${cleanSubjectName} for GTU Semester ${semester.semesterNumber}`,
     ],
     defaultH3Headings: [
-      'Comparing Summer and Winter Exam Sessions',
-      `Common Subject Code ${subject.code} Links`,
+      'Filtering Summer and Winter Sessions by Year',
+      `Cross-Branch & Related Semester ${semester.semesterNumber} Subjects`,
     ],
-    defaultMainIntro:
-      subject.description?.trim() ||
-      `Download verified GTU ${subject.name} (Subject Code: ${subject.code}) previous year Summer and Winter question paper PDFs for ${branch.name} ${semester.name || `Semester ${semester.semesterNumber}`}.`,
-    defaultDetailedContent: `${subject.name} (${subject.code}) is part of the ${branch.name} Semester ${semester.semesterNumber} curriculum. ${countClause}\n\nWorking through multiple Summer and Winter sessions for ${subject.code} lets you observe how questions are structured across theory explanations, short definitions, diagrams, and problem-solving sections. Use the session tabs and year filter above to narrow down specific papers or click any paper title to open its dedicated detail page.`,
+    defaultMainIntro: mainIntro,
+    defaultDetailedContent: `${subjLabel} belongs to the ${shortBranch} Semester ${semester.semesterNumber} curriculum. ${availabilityClause}\n\n${detailedStudyParagraph}`,
     defaultFaqs: [
       {
-        question: `What is the GTU subject code for ${subject.name} in ${branch.name}?`,
-        answer: `On this subject archive, ${subject.name} is cataloged under GTU Subject Code ${subject.code} in Semester ${semester.semesterNumber}.`,
+        question: `What is the GTU subject code for ${cleanSubjectName} in ${shortBranch} Semester ${semester.semesterNumber}?`,
+        answer: `In Diploma ${shortBranch} Semester ${semester.semesterNumber}, ${cleanSubjectName} is indexed under official GTU Subject Code ${cleanCode}.`,
       },
       {
-        question: `Which exam sessions are included for ${subject.name} (${subject.code})?`,
+        question: `Which exam sessions are currently available for ${subjLabel} in ${shortBranch}?`,
         answer:
           subjPapers.length > 0
-            ? `Available sessions for ${subject.name} (${subject.code}) currently include: ${sessionsText}.`
-            : `Both GTU Summer and Winter examination question papers are supported and displayed cleanly by session on this page.`,
+            ? `Currently ${subjPapers.length} paper PDF${subjPapers.length === 1 ? '' : 's'} are uploaded for ${shortBranch}: ${sessionsText}.`
+            : `No Summer or Winter PDF papers have been uploaded yet for ${subjLabel} in ${shortBranch}. New uploads appear immediately once published.`,
       },
     ],
-    defaultImageAltText: `GTU ${subject.name} ${subject.code} Semester ${semester.semesterNumber} question papers PDF`,
+    defaultImageAltText: `GTU ${subjLabel} ${shortBranch} Semester ${semester.semesterNumber} question papers PDF`,
     hasBreadcrumbs: true,
     hasStructuredData: true,
     hasInternalLinks: true,
@@ -709,45 +809,54 @@ export function buildPaperSeoDefaults(
   branch: Pick<Branch, 'id' | 'name' | 'code' | 'slug' | 'isActive'>,
   semester: Pick<Semester, 'id' | 'semesterNumber' | 'name' | 'isActive'>,
   subject: Pick<Subject, 'id' | 'name' | 'code' | 'slug' | 'isActive'>,
-  paper: Pick<Paper, 'id' | 'title' | 'examSession' | 'examYear' | 'slug' | 'isActive' | 'updatedAt'>,
+  paper: Pick<Paper, 'id' | 'title' | 'examSession' | 'examYear' | 'slug' | 'isActive' | 'updatedAt'> & {
+    fileSize?: number;
+  },
   siteUrl?: string,
   fallbackOrigin?: string
 ): SeoPageDescriptor {
   const pagePath = `/${branch.slug}/semester-${semester.semesterNumber}/${subject.slug}/${paper.slug}`;
-  const shortBranch = branch.name.replace(/^Diploma\s+/i, '');
+  const shortBranch = cleanBranchName(branch.name);
+  const cleanCode = cleanTemplateValue(subject.code);
+  const cleanSubjectName = cleanTemplateValue(subject.name) || 'GTU Subject';
+  const subjLabel = formatSubjectWithCode(cleanSubjectName, cleanCode);
+  const sessionYear = `${paper.examSession} ${paper.examYear}`;
+
+  const mainIntro = `View online or download the authentic GTU ${subjLabel} ${sessionYear} question paper PDF for Diploma in ${shortBranch}, Semester ${semester.semesterNumber}. Practicing this ${sessionYear} examination paper helps ${shortBranch} students check real GTU question phrasing, compulsory vs optional section structure, diagram prompts, and marks weightage for subject code ${cleanCode}. Open the PDF directly in your browser using View PDF or save a clean offline copy via Download PDF for timed Semester ${semester.semesterNumber} exam revision.`;
+
   return {
     seoId: getSeoDocId('paper', paper.id),
     pageType: 'paper',
     pageReferenceId: paper.id,
-    pageName: `${subject.name} — ${paper.examSession} ${paper.examYear}`,
+    pageName: `${cleanSubjectName} (${shortBranch}) — ${sessionYear}`,
     pagePath,
-    defaultTitle: `GTU ${subject.name} (${subject.code}) ${paper.examSession} ${paper.examYear} Question Paper PDF | DiplomaToppers`,
-    defaultDescription: `Download the GTU ${subject.name} (${subject.code}) ${paper.examSession} ${paper.examYear} question paper PDF for ${branch.name} Semester ${semester.semesterNumber}.`,
+    defaultTitle: `GTU Diploma ${shortBranch} ${cleanSubjectName} ${sessionYear} Previous year papers PDF | All Branch & Semester`,
+    defaultDescription: `Download the GTU ${subjLabel} ${sessionYear} question paper PDF for Diploma ${shortBranch} Semester ${semester.semesterNumber} on DiplomaToppers.`.slice(0, 160),
     defaultCanonical: buildCanonicalUrl(pagePath, siteUrl, fallbackOrigin),
-    defaultFocusKeyword: `GTU ${subject.name} ${paper.examSession} ${paper.examYear} question paper PDF`,
-    defaultSecondaryKeywords: `gtu diploma previous year question papers, ${subject.code} ${paper.examSession.toLowerCase()} ${paper.examYear}, ${shortBranch.toLowerCase()} sem ${semester.semesterNumber} paper`,
-    defaultH1Heading: `${subject.name} (${subject.code}) — GTU ${paper.examSession} ${paper.examYear} Question Paper`,
+    defaultFocusKeyword: `GTU ${cleanSubjectName} ${sessionYear} ${shortBranch} question paper PDF`,
+    defaultSecondaryKeywords: `gtu diploma previous year question papers, ${cleanCode} ${paper.examSession.toLowerCase()} ${paper.examYear}, ${shortBranch.toLowerCase()} sem ${semester.semesterNumber} paper`,
+    defaultH1Heading: `${subjLabel} — GTU ${sessionYear} (${shortBranch}) Question Paper`,
     defaultH2Headings: [
-      `Paper Overview: ${subject.name} ${paper.examSession} ${paper.examYear}`,
-      `Practice Strategy for ${subject.code} Question Papers`,
+      `${sessionYear} Paper Details: ${subjLabel} (${shortBranch})`,
+      `Exam Practice Guide for GTU Code ${cleanCode}`,
     ],
     defaultH3Headings: [
-      'Online PDF Viewer & Direct Download',
-      `Explore Other Years of ${subject.name}`,
+      `Viewing & Downloading the ${sessionYear} PDF`,
+      `Comparing Other Exam Years in ${shortBranch} Semester ${semester.semesterNumber}`,
     ],
-    defaultMainIntro: `View online or download the GTU ${subject.name} (${subject.code}) ${paper.examSession} ${paper.examYear} Diploma Engineering question paper PDF for ${branch.name} Semester ${semester.semesterNumber}.`,
-    defaultDetailedContent: `This dedicated question paper page hosts the GTU ${paper.examSession} ${paper.examYear} examination PDF for ${subject.name} (Subject Code: ${subject.code}) under ${branch.name}, Semester ${semester.semesterNumber}.\n\nFor best exam readiness, open the PDF in a clean full-screen tab using View PDF or download a local copy for offline practice. After completing the ${paper.examSession} ${paper.examYear} paper under timed conditions, compare question trends with earlier Winter and Summer papers linked below.`,
+    defaultMainIntro: mainIntro,
+    defaultDetailedContent: `This dedicated paper page provides direct access to the GTU ${sessionYear} Diploma Engineering examination PDF for ${subjLabel} in ${shortBranch}, Semester ${semester.semesterNumber}.\n\nFor best exam readiness, solve the ${sessionYear} paper within the full GTU exam duration before reviewing your textbook solutions, then compare question frequency with earlier Summer and Winter ${cleanSubjectName} papers linked below.`,
     defaultFaqs: [
       {
-        question: `How do I download the GTU ${subject.name} ${paper.examSession} ${paper.examYear} paper as a PDF?`,
-        answer: `Click the Download PDF button on this page to save ${subject.code} ${paper.examSession} ${paper.examYear} directly, or use View PDF to read it inside your browser.`,
+        question: `How do I download the GTU ${cleanSubjectName} ${sessionYear} (${shortBranch}) paper PDF?`,
+        answer: `Click Download PDF on this page to save the GTU-${cleanCode}-${paper.examSession}-${paper.examYear} question paper directly, or click View PDF to read it inside your browser.`,
       },
       {
-        question: `Where can I find more years for ${subject.name} (${subject.code})?`,
-        answer: `Scroll to the Related Question Papers section below or visit the main ${subject.name} subject page to browse all uploaded Summer and Winter sessions.`,
+        question: `Which branch and semester does this ${sessionYear} ${cleanSubjectName} paper belong to?`,
+        answer: `This paper is filed under GTU Diploma ${shortBranch}, Semester ${semester.semesterNumber}, Subject Code ${cleanCode}. You can also check the main ${cleanSubjectName} subject archive for other exam sessions.`,
       },
     ],
-    defaultImageAltText: `GTU ${subject.name} ${subject.code} ${paper.examSession} ${paper.examYear} question paper PDF`,
+    defaultImageAltText: `GTU ${subjLabel} ${sessionYear} ${shortBranch} Semester ${semester.semesterNumber} question paper PDF`,
     hasBreadcrumbs: true,
     hasStructuredData: true,
     hasInternalLinks: true,
@@ -783,11 +892,13 @@ export function collectCatalogPageDescriptors(params: {
       branchCount: branches.length,
       subjectCount: subjects.length,
       paperCount: papers.length,
-      branchNames: branches.map((b) => b.name.replace(/^Diploma\s+/i, '')),
+      branchNames: branches.map((b) => cleanBranchName(b.name)),
     })
   );
 
-  descriptors.push(buildBlogIndexSeoDefaults(siteUrl, fallbackOrigin, blogs.filter((b) => b.isActive).length));
+  descriptors.push(
+    buildBlogIndexSeoDefaults(siteUrl, fallbackOrigin, blogs.filter((b) => b.isActive).length)
+  );
 
   for (const seed of STATIC_PUBLIC_PAGES) {
     descriptors.push(buildStaticSeoDefaults(seed, siteUrl, fallbackOrigin));
@@ -816,7 +927,10 @@ export function collectCatalogPageDescriptors(params: {
     const sem = semById.get(subj.semesterId);
     if (!b || !sem) continue;
     descriptors.push(
-      buildSubjectSeoDefaults(b, sem, subj, siteUrl, fallbackOrigin, { papers })
+      buildSubjectSeoDefaults(b, sem, subj, siteUrl, fallbackOrigin, {
+        papers,
+        branchSubjects: subjects,
+      })
     );
   }
 
@@ -840,6 +954,54 @@ export function mergeDescriptorWithSeo(
   stored?: Partial<SeoMetadata>
 ): SeoMetadata {
   const s = stored || {};
+  const isCustom = Boolean(s.isCustomized);
+
+  // Only honor saved text/content overrides when the page has been manually customized.
+  // Auto-generated pages (isCustomized === false) always resolve from the live descriptor
+  // so improved templates, paper counts, and duplicate-free defaults apply consistently
+  // across React, SSR HTML, Admin Inventory, and Previews without overwriting custom DB edits.
+  if (!isCustom) {
+    const effectiveTitle = descriptor.defaultTitle;
+    const effectiveDesc = descriptor.defaultDescription;
+    const effectiveRobotsIndex = !descriptor.isPublished
+      ? false
+      : typeof s.robotsIndex === 'boolean'
+      ? s.robotsIndex
+      : true;
+    const effectiveRobotsFollow = !descriptor.isPublished
+      ? false
+      : typeof s.robotsFollow === 'boolean'
+      ? s.robotsFollow
+      : true;
+
+    return {
+      id: descriptor.seoId,
+      pageType: descriptor.pageType,
+      pageReferenceId: descriptor.pageReferenceId,
+      pageName: descriptor.pageName,
+      pagePath: descriptor.pagePath,
+      focusKeyword: descriptor.defaultFocusKeyword,
+      secondaryKeywords: descriptor.defaultSecondaryKeywords,
+      seoTitle: effectiveTitle,
+      metaDescription: effectiveDesc,
+      h1Heading: descriptor.defaultH1Heading,
+      h2Headings: descriptor.defaultH2Headings,
+      h3Headings: descriptor.defaultH3Headings,
+      mainIntro: descriptor.defaultMainIntro,
+      detailedContent: descriptor.defaultDetailedContent,
+      faqs: descriptor.defaultFaqs,
+      imageAltText: descriptor.defaultImageAltText,
+      canonicalUrl: descriptor.defaultCanonical,
+      ogTitle: effectiveTitle,
+      ogDescription: effectiveDesc,
+      ogImageUrl: typeof s.ogImageUrl === 'string' ? s.ogImageUrl.trim() : '',
+      robotsIndex: effectiveRobotsIndex,
+      robotsFollow: effectiveRobotsFollow,
+      isCustomized: false,
+      updatedAt: s.updatedAt || descriptor.entityUpdatedAt,
+    };
+  }
+
   const faqs =
     Array.isArray(s.faqs) && s.faqs.length > 0
       ? s.faqs.filter((f) => f && (f.question || f.answer))
@@ -853,6 +1015,23 @@ export function mergeDescriptorWithSeo(
       ? s.h3Headings.filter(Boolean)
       : descriptor.defaultH3Headings;
 
+  const customTitle = normalizeSingleLineText(s.seoTitle) || descriptor.defaultTitle;
+  const customDesc = normalizeSingleLineText(s.metaDescription) || descriptor.defaultDescription;
+  const customCanonical =
+    s.canonicalUrl?.trim() && normalizeHttpOrigin(s.canonicalUrl.trim())
+      ? s.canonicalUrl.trim()
+      : descriptor.defaultCanonical;
+  const effectiveRobotsIndex = !descriptor.isPublished
+    ? false
+    : typeof s.robotsIndex === 'boolean'
+    ? s.robotsIndex
+    : true;
+  const effectiveRobotsFollow = !descriptor.isPublished
+    ? false
+    : typeof s.robotsFollow === 'boolean'
+    ? s.robotsFollow
+    : true;
+
   return {
     id: descriptor.seoId,
     pageType: descriptor.pageType,
@@ -861,8 +1040,8 @@ export function mergeDescriptorWithSeo(
     pagePath: descriptor.pagePath,
     focusKeyword: s.focusKeyword?.trim() || descriptor.defaultFocusKeyword,
     secondaryKeywords: s.secondaryKeywords?.trim() || descriptor.defaultSecondaryKeywords,
-    seoTitle: s.seoTitle?.trim() || descriptor.defaultTitle,
-    metaDescription: s.metaDescription?.trim() || descriptor.defaultDescription,
+    seoTitle: customTitle,
+    metaDescription: customDesc,
     h1Heading: s.h1Heading?.trim() || descriptor.defaultH1Heading,
     h2Headings,
     h3Headings,
@@ -870,14 +1049,13 @@ export function mergeDescriptorWithSeo(
     detailedContent: s.detailedContent?.trim() || descriptor.defaultDetailedContent,
     faqs,
     imageAltText: s.imageAltText?.trim() || descriptor.defaultImageAltText,
-    canonicalUrl: s.canonicalUrl?.trim() || descriptor.defaultCanonical,
-    ogTitle: s.ogTitle?.trim() || s.seoTitle?.trim() || descriptor.defaultTitle,
-    ogDescription:
-      s.ogDescription?.trim() || s.metaDescription?.trim() || descriptor.defaultDescription,
+    canonicalUrl: customCanonical,
+    ogTitle: normalizeSingleLineText(s.ogTitle) || customTitle,
+    ogDescription: normalizeSingleLineText(s.ogDescription) || customDesc,
     ogImageUrl: s.ogImageUrl?.trim() || '',
-    robotsIndex: typeof s.robotsIndex === 'boolean' ? s.robotsIndex : descriptor.isPublished,
-    robotsFollow: typeof s.robotsFollow === 'boolean' ? s.robotsFollow : descriptor.isPublished,
-    isCustomized: Boolean(s.isCustomized),
+    robotsIndex: effectiveRobotsIndex,
+    robotsFollow: effectiveRobotsFollow,
+    isCustomized: true,
     updatedAt: s.updatedAt || descriptor.entityUpdatedAt,
   };
 }

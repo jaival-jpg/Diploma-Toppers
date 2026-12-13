@@ -165,6 +165,7 @@ export function HomePage() {
         path="/"
         keywords={[resolvedSeo.focusKeyword, resolvedSeo.secondaryKeywords].filter(Boolean).join(', ')}
         faqs={resolvedSeo.faqs}
+        resolvedSeo={resolvedSeo}
       />
       <Header />
 

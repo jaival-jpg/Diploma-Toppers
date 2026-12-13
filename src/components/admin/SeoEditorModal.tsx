@@ -13,7 +13,11 @@ import {
 } from 'lucide-react';
 import { analyzePageSeo } from '../../services/seoAnalyzer';
 import { resetSeoMetadataToDefault, saveSeoMetadata } from '../../services/firestoreCatalog';
-import { mergeDescriptorWithSeo, type SeoPageDescriptor } from '../../services/seoDefaults';
+import {
+  mergeDescriptorWithSeo,
+  normalizeSingleLineText,
+  type SeoPageDescriptor,
+} from '../../services/seoDefaults';
 import type { SeoFaqItem, SeoMetadata, SeoPageType, WebsiteSettingsMap } from '../../types/academic';
 
 export const SEO_PAGE_TYPE_LABELS: Record<SeoPageType, string> = {
@@ -31,6 +35,10 @@ interface SeoEditorPanelProps {
   storedSeo?: SeoMetadata;
   otherTitles: Set<string>;
   otherDescriptions: Set<string>;
+  otherCanonicals?: Set<string>;
+  titleUrlMap?: Map<string, string[]>;
+  descUrlMap?: Map<string, string[]>;
+  canonicalUrlMap?: Map<string, string[]>;
   settings: WebsiteSettingsMap;
   onSaved: (message: string) => Promise<void> | void;
   onClose: () => void;
@@ -42,6 +50,10 @@ export function SeoEditorPanel({
   storedSeo,
   otherTitles,
   otherDescriptions,
+  otherCanonicals,
+  titleUrlMap,
+  descUrlMap,
+  canonicalUrlMap,
   settings,
   onSaved,
   onClose,
@@ -66,6 +78,17 @@ export function SeoEditorPanel({
   const [canonicalUrl, setCanonicalUrl] = useState(initialMerged.canonicalUrl);
   const [ogTitle, setOgTitle] = useState(initialMerged.ogTitle);
   const [ogDescription, setOgDescription] = useState(initialMerged.ogDescription);
+  const [ogTitleLinked, setOgTitleLinked] = useState(
+    () =>
+      !initialMerged.ogTitle.trim() ||
+      normalizeSingleLineText(initialMerged.ogTitle) === normalizeSingleLineText(initialMerged.seoTitle)
+  );
+  const [ogDescLinked, setOgDescLinked] = useState(
+    () =>
+      !initialMerged.ogDescription.trim() ||
+      normalizeSingleLineText(initialMerged.ogDescription) ===
+        normalizeSingleLineText(initialMerged.metaDescription)
+  );
   const [ogImageUrl, setOgImageUrl] = useState(initialMerged.ogImageUrl);
   const [robotsIndex, setRobotsIndex] = useState<boolean>(initialMerged.robotsIndex);
   const [robotsFollow, setRobotsFollow] = useState<boolean>(initialMerged.robotsFollow);
@@ -90,15 +113,62 @@ export function SeoEditorPanel({
     setCanonicalUrl(merged.canonicalUrl);
     setOgTitle(merged.ogTitle);
     setOgDescription(merged.ogDescription);
+    setOgTitleLinked(
+      !merged.ogTitle.trim() ||
+        normalizeSingleLineText(merged.ogTitle) === normalizeSingleLineText(merged.seoTitle)
+    );
+    setOgDescLinked(
+      !merged.ogDescription.trim() ||
+        normalizeSingleLineText(merged.ogDescription) === normalizeSingleLineText(merged.metaDescription)
+    );
     setOgImageUrl(merged.ogImageUrl);
     setRobotsIndex(merged.robotsIndex);
     setRobotsFollow(merged.robotsFollow);
     setError(null);
   }, [descriptor, storedSeo]);
 
+  const conflictInfo = useMemo(() => {
+    const normTitle = normalizeSingleLineText(seoTitle).toLowerCase();
+    const normDesc = normalizeSingleLineText(metaDescription).toLowerCase();
+    const normCanonical = normalizeSingleLineText(canonicalUrl).toLowerCase();
+    const currentPath = descriptor.pagePath;
+
+    const conflictingTitleUrls = (normTitle ? titleUrlMap?.get(normTitle) || [] : []).filter(
+      (p) => p !== currentPath
+    );
+    const conflictingDescUrls = (normDesc ? descUrlMap?.get(normDesc) || [] : []).filter(
+      (p) => p !== currentPath
+    );
+    const conflictingCanonicalUrls = (
+      normCanonical ? canonicalUrlMap?.get(normCanonical) || [] : []
+    ).filter((p) => p !== currentPath);
+
+    return {
+      duplicateTitle: Boolean(normTitle && (otherTitles.has(normTitle) || conflictingTitleUrls.length > 0)),
+      duplicateDescription: Boolean(
+        normDesc && (otherDescriptions.has(normDesc) || conflictingDescUrls.length > 0)
+      ),
+      duplicateCanonical: Boolean(
+        normCanonical && (otherCanonicals?.has(normCanonical) || conflictingCanonicalUrls.length > 0)
+      ),
+      conflictingTitleUrls,
+      conflictingDescUrls,
+      conflictingCanonicalUrls,
+    };
+  }, [
+    seoTitle,
+    metaDescription,
+    canonicalUrl,
+    descriptor.pagePath,
+    otherTitles,
+    otherDescriptions,
+    otherCanonicals,
+    titleUrlMap,
+    descUrlMap,
+    canonicalUrlMap,
+  ]);
+
   const analyzerReport = useMemo(() => {
-    const normTitle = seoTitle.trim().toLowerCase();
-    const normDesc = metaDescription.trim().toLowerCase();
     return analyzePageSeo({
       seo: {
         focusKeyword,
@@ -114,8 +184,16 @@ export function SeoEditorPanel({
         canonicalUrl,
       },
       descriptor,
-      duplicateTitle: Boolean(normTitle && otherTitles.has(normTitle)),
-      duplicateDescription: Boolean(normDesc && otherDescriptions.has(normDesc)),
+      duplicateTitle: conflictInfo.duplicateTitle,
+      duplicateDescription: conflictInfo.duplicateDescription,
+      duplicateCanonical: conflictInfo.duplicateCanonical,
+      conflictingTitleUrls: conflictInfo.conflictingTitleUrls,
+      conflictingDescUrls: conflictInfo.conflictingDescUrls,
+      conflictingCanonicalUrls: conflictInfo.conflictingCanonicalUrls,
+      ogTitle,
+      ogDescription,
+      robotsIndex,
+      robotsFollow,
     });
   }, [
     focusKeyword,
@@ -129,13 +207,37 @@ export function SeoEditorPanel({
     faqs,
     imageAltText,
     canonicalUrl,
+    ogTitle,
+    ogDescription,
+    robotsIndex,
+    robotsFollow,
     descriptor,
-    otherTitles,
-    otherDescriptions,
+    conflictInfo,
   ]);
 
-  const titleLen = seoTitle.trim().length;
-  const descLen = metaDescription.trim().length;
+  const titleLen = normalizeSingleLineText(seoTitle).length;
+  const descLen = normalizeSingleLineText(metaDescription).length;
+  const renderedTitle = normalizeSingleLineText(seoTitle) || descriptor.defaultTitle;
+  const isManualRecord = Boolean(storedSeo?.isCustomized);
+  const customFieldSummary = useMemo(() => {
+    const flags: string[] = [];
+    if (normalizeSingleLineText(seoTitle) !== normalizeSingleLineText(descriptor.defaultTitle)) {
+      flags.push('Title');
+    }
+    if (normalizeSingleLineText(metaDescription) !== normalizeSingleLineText(descriptor.defaultDescription)) {
+      flags.push('Description');
+    }
+    if (normalizeSingleLineText(h1Heading) !== normalizeSingleLineText(descriptor.defaultH1Heading)) {
+      flags.push('H1');
+    }
+    if (mainIntro.trim() !== descriptor.defaultMainIntro.trim()) {
+      flags.push('Intro');
+    }
+    if (detailedContent.trim() !== descriptor.defaultDetailedContent.trim()) {
+      flags.push('Content');
+    }
+    return flags;
+  }, [seoTitle, metaDescription, h1Heading, mainIntro, detailedContent, descriptor]);
 
   const previewUrlFormatted = useMemo(() => {
     const raw = (canonicalUrl || descriptor.defaultCanonical || 'https://diplomatoppers.vercel.app').trim();
@@ -151,14 +253,23 @@ export function SeoEditorPanel({
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (!seoTitle.trim()) {
+    const cleanTitle = normalizeSingleLineText(seoTitle);
+    const cleanDesc = normalizeSingleLineText(metaDescription);
+    if (!cleanTitle) {
       setError('SEO Title is required.');
       return;
     }
-    if (!metaDescription.trim()) {
+    if (!cleanDesc) {
       setError('Meta Description is required.');
       return;
     }
+
+    const cleanOgTitle = ogTitleLinked
+      ? cleanTitle
+      : normalizeSingleLineText(ogTitle) || cleanTitle;
+    const cleanOgDesc = ogDescLinked
+      ? cleanDesc
+      : normalizeSingleLineText(ogDescription) || cleanDesc;
 
     setSaving(true);
     try {
@@ -167,23 +278,23 @@ export function SeoEditorPanel({
         pageReferenceId: descriptor.pageReferenceId,
         pageName: descriptor.pageName,
         pagePath: descriptor.pagePath,
-        focusKeyword,
-        secondaryKeywords,
-        seoTitle,
-        metaDescription,
-        h1Heading: h1Heading.trim() || descriptor.defaultH1Heading,
-        h2Headings: h2Headings.map((h) => h.trim()).filter(Boolean),
-        h3Headings: h3Headings.map((h) => h.trim()).filter(Boolean),
-        mainIntro,
-        detailedContent,
+        focusKeyword: normalizeSingleLineText(focusKeyword),
+        secondaryKeywords: normalizeSingleLineText(secondaryKeywords),
+        seoTitle: cleanTitle,
+        metaDescription: cleanDesc,
+        h1Heading: normalizeSingleLineText(h1Heading) || descriptor.defaultH1Heading,
+        h2Headings: h2Headings.map((h) => normalizeSingleLineText(h)).filter(Boolean),
+        h3Headings: h3Headings.map((h) => normalizeSingleLineText(h)).filter(Boolean),
+        mainIntro: mainIntro.trim(),
+        detailedContent: detailedContent.trim(),
         faqs: faqs
           .map((f) => ({ question: f.question.trim(), answer: f.answer.trim() }))
           .filter((f) => f.question && f.answer),
-        imageAltText,
+        imageAltText: normalizeSingleLineText(imageAltText),
         canonicalUrl: canonicalUrl.trim() || descriptor.defaultCanonical,
-        ogTitle: ogTitle.trim() || seoTitle.trim(),
-        ogDescription: ogDescription.trim() || metaDescription.trim(),
-        ogImageUrl,
+        ogTitle: cleanOgTitle,
+        ogDescription: cleanOgDesc,
+        ogImageUrl: ogImageUrl.trim(),
         robotsIndex,
         robotsFollow,
         isCustomized: true,
@@ -215,6 +326,8 @@ export function SeoEditorPanel({
       setCanonicalUrl(descriptor.defaultCanonical);
       setOgTitle(descriptor.defaultTitle);
       setOgDescription(descriptor.defaultDescription);
+      setOgTitleLinked(true);
+      setOgDescLinked(true);
       setOgImageUrl('');
       setRobotsIndex(descriptor.isPublished);
       setRobotsFollow(descriptor.isPublished);
@@ -230,12 +343,28 @@ export function SeoEditorPanel({
     <div className="rounded-2xl border-2 border-[#1769D2]/30 bg-white p-5 sm:p-6 shadow-sm dark:border-blue-500/30 dark:bg-slate-900">
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4 dark:border-slate-800">
         <div>
-          <div className="text-xs font-semibold text-[#1769D2] dark:text-blue-400">
-            On-Page SEO &amp; Content Editor · {SEO_PAGE_TYPE_LABELS[descriptor.pageType]} · {descriptor.pagePath}
+          <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-[#1769D2] dark:text-blue-400">
+            <span>
+              On-Page SEO &amp; Content Editor · {SEO_PAGE_TYPE_LABELS[descriptor.pageType]} · {descriptor.pagePath}
+            </span>
+            <span
+              className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${
+                isManualRecord
+                  ? 'bg-blue-50 text-[#1769D2] dark:bg-blue-950/60 dark:text-blue-300'
+                  : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
+              }`}
+            >
+              {isManualRecord ? 'Manually Customized' : 'Auto-Generated'}
+            </span>
           </div>
           <h3 className="mt-0.5 text-lg font-bold text-[#202124] dark:text-white">
             {descriptor.pageName}
           </h3>
+          <div className="mt-0.5 text-[11px] text-[#666666] dark:text-slate-400">
+            {customFieldSummary.length > 0
+              ? `Differs from auto defaults in: ${customFieldSummary.join(', ')}`
+              : 'All core fields currently match the auto-generated template.'}
+          </div>
         </div>
         <button
           type="button"
@@ -325,7 +454,13 @@ export function SeoEditorPanel({
                 required
                 maxLength={200}
                 value={seoTitle}
-                onChange={(e) => setSeoTitle(e.target.value)}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  setSeoTitle(next);
+                  if (ogTitleLinked) {
+                    setOgTitle(next);
+                  }
+                }}
                 className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm dark:border-slate-700 dark:bg-slate-950"
               />
             </div>
@@ -351,7 +486,13 @@ export function SeoEditorPanel({
                 required
                 maxLength={400}
                 value={metaDescription}
-                onChange={(e) => setMetaDescription(e.target.value)}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  setMetaDescription(next);
+                  if (ogDescLinked) {
+                    setOgDescription(next);
+                  }
+                }}
                 className="w-full rounded-xl border border-slate-200 bg-white p-3 text-sm dark:border-slate-700 dark:bg-slate-950"
               />
             </div>
@@ -603,7 +744,14 @@ export function SeoEditorPanel({
                 type="text"
                 maxLength={200}
                 value={ogTitle}
-                onChange={(e) => setOgTitle(e.target.value)}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  setOgTitle(next);
+                  setOgTitleLinked(
+                    !next.trim() ||
+                      normalizeSingleLineText(next) === normalizeSingleLineText(seoTitle)
+                  );
+                }}
                 placeholder="Defaults to SEO Title"
                 className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm dark:border-slate-700 dark:bg-slate-950"
               />
@@ -634,7 +782,14 @@ export function SeoEditorPanel({
               rows={2}
               maxLength={400}
               value={ogDescription}
-              onChange={(e) => setOgDescription(e.target.value)}
+              onChange={(e) => {
+                const next = e.target.value;
+                setOgDescription(next);
+                setOgDescLinked(
+                  !next.trim() ||
+                    normalizeSingleLineText(next) === normalizeSingleLineText(metaDescription)
+                );
+              }}
               placeholder="Defaults to Meta Description"
               className="w-full rounded-xl border border-slate-200 bg-white p-3 text-sm dark:border-slate-700 dark:bg-slate-950"
             />
@@ -729,17 +884,99 @@ export function SeoEditorPanel({
               </div>
 
               <div className="mt-2.5 line-clamp-2 text-[18px] leading-snug font-medium text-[#1a0dab] dark:text-[#8ab4f8]">
-                {seoTitle.trim() || descriptor.defaultTitle}
+                {renderedTitle}
               </div>
 
               <div className="mt-1.5 line-clamp-3 text-[13px] leading-relaxed text-[#4d5156] dark:text-[#bdc1c6]">
-                {metaDescription.trim() || descriptor.defaultDescription}
+                {normalizeSingleLineText(metaDescription) || descriptor.defaultDescription}
               </div>
             </div>
 
             <p className="text-[11px] leading-relaxed text-[#666666] dark:text-slate-400">
               Preview approximates a mobile snippet and is not guaranteed; search engines may rewrite titles or snippets dynamically.
             </p>
+
+            {/* Preview & HTML Parity Diagnostics */}
+            <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3 text-[11px] space-y-2 dark:border-slate-800 dark:bg-slate-950/60">
+              <div className="flex items-start justify-between gap-2">
+                <span className="font-semibold text-[#666666] dark:text-slate-400">
+                  Admin Saved &lt;title&gt;:
+                </span>
+                <span className="text-right font-medium text-[#202124] dark:text-slate-200">
+                  {storedSeo?.isCustomized
+                    ? normalizeSingleLineText(storedSeo.seoTitle)
+                    : 'Uses Auto Default'}
+                </span>
+              </div>
+              <div className="flex items-start justify-between gap-2">
+                <span className="font-semibold text-[#666666] dark:text-slate-400">
+                  Actual Rendered &lt;title&gt;:
+                </span>
+                <span className="text-right font-medium text-[#202124] dark:text-slate-200">
+                  {renderedTitle}
+                  {storedSeo?.isCustomized && (
+                    <span
+                      className={`ml-1.5 inline-block rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                        normalizeSingleLineText(storedSeo.seoTitle) === renderedTitle
+                          ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300'
+                          : 'bg-amber-50 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300'
+                      }`}
+                    >
+                      {normalizeSingleLineText(storedSeo.seoTitle) === renderedTitle
+                        ? 'Matches Saved'
+                        : 'Unsaved Draft'}
+                    </span>
+                  )}
+                </span>
+              </div>
+              <div className="flex items-start justify-between gap-2">
+                <span className="font-semibold text-[#666666] dark:text-slate-400">
+                  Proposed Google Preview Title:
+                </span>
+                <span className="text-right font-medium text-[#202124] dark:text-slate-200">
+                  {renderedTitle}
+                  {renderedTitle.length > 65 ? ' (may truncate on mobile)' : ''}
+                </span>
+              </div>
+            </div>
+
+            {(conflictInfo.duplicateTitle ||
+              conflictInfo.duplicateDescription ||
+              conflictInfo.duplicateCanonical) && (
+              <div className="rounded-xl border border-red-200 bg-red-50/80 p-3 text-[11px] text-red-800 space-y-1.5 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-200">
+                <div className="font-bold">Duplicate Conflict Detected</div>
+                {conflictInfo.duplicateTitle && (
+                  <div>
+                    <span className="font-semibold">Title collision:</span>{' '}
+                    {conflictInfo.conflictingTitleUrls.slice(0, 3).join(', ') || 'Another page'}
+                    {conflictInfo.conflictingTitleUrls.length > 3
+                      ? ` (+${conflictInfo.conflictingTitleUrls.length - 3} more)`
+                      : ''}
+                    . Fix: add branch, semester, subject, or exam year to make this title unique.
+                  </div>
+                )}
+                {conflictInfo.duplicateDescription && (
+                  <div>
+                    <span className="font-semibold">Description collision:</span>{' '}
+                    {conflictInfo.conflictingDescUrls.slice(0, 3).join(', ') || 'Another page'}
+                    {conflictInfo.conflictingDescUrls.length > 3
+                      ? ` (+${conflictInfo.conflictingDescUrls.length - 3} more)`
+                      : ''}
+                    . Fix: customize the Meta Description or reset to auto defaults.
+                  </div>
+                )}
+                {conflictInfo.duplicateCanonical && (
+                  <div>
+                    <span className="font-semibold">Canonical collision:</span>{' '}
+                    {conflictInfo.conflictingCanonicalUrls.slice(0, 3).join(', ') || 'Another page'}
+                    {conflictInfo.conflictingCanonicalUrls.length > 3
+                      ? ` (+${conflictInfo.conflictingCanonicalUrls.length - 3} more)`
+                      : ''}
+                    . Fix: point each indexable route to its own canonical URL.
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           {/* On-Page SEO Readiness Analyzer */}

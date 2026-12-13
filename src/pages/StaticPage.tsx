@@ -54,6 +54,7 @@ export function StaticPage({ kind }: { kind: StaticPageKind }) {
         path={seed.path}
         keywords={[resolvedSeo.focusKeyword, resolvedSeo.secondaryKeywords].filter(Boolean).join(', ')}
         faqs={resolvedSeo.faqs}
+        resolvedSeo={resolvedSeo}
       />
       <Header />
       <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-12 sm:px-6 lg:px-8">

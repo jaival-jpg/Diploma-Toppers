@@ -19,12 +19,28 @@ export interface SeoAnalyzerInput {
   descriptor: SeoPageDescriptor;
   duplicateTitle: boolean;
   duplicateDescription: boolean;
+  duplicateCanonical?: boolean;
+  conflictingTitleUrls?: string[];
+  conflictingDescUrls?: string[];
+  conflictingCanonicalUrls?: string[];
+  ogTitle?: string;
+  ogDescription?: string;
+  robotsIndex?: boolean;
+  robotsFollow?: boolean;
+  hasPlaceholders?: boolean;
 }
 
 function countWords(text: string): number {
   const clean = text.trim();
   if (!clean) return 0;
   return clean.split(/\s+/).filter(Boolean).length;
+}
+
+function formatConflictUrlSample(urls?: string[]): string {
+  if (!urls || urls.length === 0) return '';
+  const sample = urls.slice(0, 3).join(', ');
+  const extra = urls.length > 3 ? ` (+${urls.length - 3} more)` : '';
+  return ` Conflicts with: ${sample}${extra}.`;
 }
 
 function includesKeyword(haystack: string, keyword: string): boolean {
@@ -42,7 +58,18 @@ function includesKeyword(haystack: string, keyword: string): boolean {
 }
 
 export function analyzePageSeo(input: SeoAnalyzerInput): SeoAnalyzerReport {
-  const { seo, descriptor, duplicateTitle, duplicateDescription } = input;
+  const {
+    seo,
+    descriptor,
+    duplicateTitle,
+    duplicateDescription,
+    duplicateCanonical = false,
+    conflictingTitleUrls,
+    conflictingDescUrls,
+    conflictingCanonicalUrls,
+    robotsIndex,
+    hasPlaceholders = false,
+  } = input;
   const title = seo.seoTitle.trim();
   const desc = seo.metaDescription.trim();
   const h1 = seo.h1Heading.trim();
@@ -53,6 +80,9 @@ export function analyzePageSeo(input: SeoAnalyzerInput): SeoAnalyzerReport {
   const canonical = seo.canonicalUrl.trim();
   const altText = seo.imageAltText.trim();
   const wordCount = countWords(fullContent);
+  const containsPlaceholderTokens =
+    hasPlaceholders ||
+    /\{[^}]*\}/.test(`${title} ${desc} ${h1} ${intro} ${detail} ${focusKw}`);
 
   const keywordInTitle = Boolean(focusKw && includesKeyword(title, focusKw));
   const keywordInDescription = Boolean(focusKw && includesKeyword(desc, focusKw));
@@ -116,7 +146,9 @@ export function analyzePageSeo(input: SeoAnalyzerInput): SeoAnalyzerReport {
           id: 'duplicate-title',
           label: 'Unique SEO Title',
           status: 'fail',
-          detail: 'Another public page uses this exact SEO Title. Customize it to avoid duplicate titles.',
+          detail: `Another public page uses this exact SEO Title.${formatConflictUrlSample(
+            conflictingTitleUrls
+          )} Include the unique branch, semester, subject, or exam session in this title.`,
         }
       : {
           id: 'duplicate-title',
@@ -133,7 +165,9 @@ export function analyzePageSeo(input: SeoAnalyzerInput): SeoAnalyzerReport {
           id: 'duplicate-description',
           label: 'Unique Meta Description',
           status: 'fail',
-          detail: 'Another public page shares this exact Meta Description. Write a unique summary for this page.',
+          detail: `Another public page shares this exact Meta Description.${formatConflictUrlSample(
+            conflictingDescUrls
+          )} Write a unique page-specific summary or reset to auto defaults.`,
         }
       : {
           id: 'duplicate-description',
@@ -160,8 +194,16 @@ export function analyzePageSeo(input: SeoAnalyzerInput): SeoAnalyzerReport {
         }
   );
 
-  // 6. Content Depth Check
-  if (wordCount === 0) {
+  // 6. Content Depth & Placeholder Check
+  if (containsPlaceholderTokens) {
+    checks.push({
+      id: 'missing-content',
+      label: 'On-Page Content Depth',
+      status: 'fail',
+      detail:
+        'Unresolved template placeholder tokens ({...}) detected in SEO fields or page copy. Replace them with real page data or click Reset to Auto Default.',
+    });
+  } else if (wordCount === 0) {
     checks.push({
       id: 'missing-content',
       label: 'On-Page Content Depth',
@@ -184,7 +226,7 @@ export function analyzePageSeo(input: SeoAnalyzerInput): SeoAnalyzerReport {
     });
   }
 
-  // 7. Focus Keyword Relevance
+  // 7. Focus Keyword Relevance (requires keywordInTitle && hits >= 3 for pass)
   if (!focusKw) {
     checks.push({
       id: 'keyword-relevance',
@@ -194,12 +236,19 @@ export function analyzePageSeo(input: SeoAnalyzerInput): SeoAnalyzerReport {
     });
   } else {
     const hits = [keywordInTitle, keywordInDescription, keywordInH1, keywordInContent].filter(Boolean).length;
-    if (hits >= 3) {
+    if (keywordInTitle && hits >= 3) {
       checks.push({
         id: 'keyword-relevance',
         label: 'Focus Keyword Relevance',
         status: 'pass',
-        detail: `Focus keyword appears naturally in ${hits}/4 key elements (Title, Description, H1, Content).`,
+        detail: `Focus keyword appears naturally in ${hits}/4 key elements including the SEO Title.`,
+      });
+    } else if (!keywordInTitle && hits >= 1) {
+      checks.push({
+        id: 'keyword-relevance',
+        label: 'Focus Keyword Relevance',
+        status: 'warning',
+        detail: `Focus keyword appears in ${hits}/4 elements, but is missing from the SEO Title. Include your core focus keyword terms in the SEO Title.`,
       });
     } else if (hits >= 1) {
       checks.push({
@@ -219,25 +268,51 @@ export function analyzePageSeo(input: SeoAnalyzerInput): SeoAnalyzerReport {
   }
 
   // 8. Canonical URL
-  checks.push(
-    canonical && normalizeHttpOrigin(canonical)
-      ? {
-          id: 'canonical-url',
-          label: 'Canonical URL',
-          status: 'pass',
-          detail: 'Valid HTTPS/HTTP canonical URL is set.',
-        }
-      : {
-          id: 'canonical-url',
-          label: 'Canonical URL',
-          status: 'fail',
-          detail: 'Canonical URL is missing or invalid. Enter a full https:// URL.',
-        }
-  );
+  if (!canonical || !normalizeHttpOrigin(canonical)) {
+    checks.push({
+      id: 'canonical-url',
+      label: 'Canonical URL',
+      status: 'fail',
+      detail: 'Canonical URL is missing or invalid. Enter a full https:// URL.',
+    });
+  } else if (duplicateCanonical) {
+    checks.push({
+      id: 'canonical-url',
+      label: 'Canonical URL',
+      status: 'fail',
+      detail: `Another public page declares this same Canonical URL.${formatConflictUrlSample(
+        conflictingCanonicalUrls
+      )} Ensure each distinct indexable page points to its own unique canonical URL.`,
+    });
+  } else {
+    let pathMatches = true;
+    try {
+      const parsedPath = new URL(canonical).pathname.replace(/\/+$/, '') || '/';
+      const expectedPath = (descriptor.pagePath || '/').replace(/\/+$/, '') || '/';
+      pathMatches = parsedPath === expectedPath;
+    } catch {
+      pathMatches = false;
+    }
+    checks.push(
+      pathMatches
+        ? {
+            id: 'canonical-url',
+            label: 'Canonical URL',
+            status: 'pass',
+            detail: 'Valid, unique HTTPS/HTTP canonical URL matches this page route.',
+          }
+        : {
+            id: 'canonical-url',
+            label: 'Canonical URL',
+            status: 'warning',
+            detail: `Canonical URL is valid and unique, though its path differs from ${descriptor.pagePath}. Verify this cross-canonical target is intentional.`,
+          }
+    );
+  }
 
   // 9. Image Alt Text
   checks.push(
-    altText.length >= 6
+    altText.length >= 10
       ? {
           id: 'image-alt',
           label: 'Image Alt Text',
@@ -248,7 +323,7 @@ export function analyzePageSeo(input: SeoAnalyzerInput): SeoAnalyzerReport {
           id: 'image-alt',
           label: 'Image Alt Text',
           status: 'warning',
-          detail: 'Image alt text is missing or too short. Add clear descriptive alt text.',
+          detail: 'Image alt text is missing or shorter than 10 characters. Add clear descriptive alt text.',
         }
   );
 
@@ -291,26 +366,30 @@ export function analyzePageSeo(input: SeoAnalyzerInput): SeoAnalyzerReport {
 
   // 12. Structured Data (Schema.org JSON-LD + FAQPage)
   const hasFaqs = Array.isArray(seo.faqs) && seo.faqs.some((f) => f.question.trim() && f.answer.trim());
+  const noindexSuffix =
+    robotsIndex === false
+      ? ' Note: This page is currently set to noindex, which prevents Google Search from indexing it or showing rich results.'
+      : '';
   if (descriptor.hasStructuredData && hasFaqs) {
     checks.push({
       id: 'structured-data',
       label: 'Structured Data (JSON-LD)',
       status: 'pass',
-      detail: 'Schema.org JSON-LD (BreadcrumbList / Document / Article + FAQPage) is active.',
+      detail: `Schema.org JSON-LD (BreadcrumbList / Document / Article + FAQPage) is active.${noindexSuffix}`,
     });
   } else if (descriptor.hasStructuredData) {
     checks.push({
       id: 'structured-data',
       label: 'Structured Data (JSON-LD)',
       status: 'warning',
-      detail: 'Base Schema.org JSON-LD is active; add at least 1 FAQ pair to emit FAQPage schema.',
+      detail: `Base Schema.org JSON-LD is active; add at least 1 FAQ pair to emit FAQPage schema.${noindexSuffix}`,
     });
   } else {
     checks.push({
       id: 'structured-data',
       label: 'Structured Data (JSON-LD)',
       status: 'fail',
-      detail: 'Structured data markup is not configured for this page.',
+      detail: `Structured data markup is not configured for this page.${noindexSuffix}`,
     });
   }
 

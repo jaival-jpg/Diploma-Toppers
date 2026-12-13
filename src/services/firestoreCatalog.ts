@@ -31,9 +31,11 @@ import {
   buildBlogIndexSeoDefaults,
   buildBlogPostSeoDefaults,
   buildBranchSeoDefaults,
+  buildHomeSeoDefaults,
   buildPaperSeoDefaults,
   buildSemesterSeoDefaults,
   buildSubjectSeoDefaults,
+  cleanBranchName,
   collectCatalogPageDescriptors,
   getSeoDocId,
   type SeoPageDescriptor,
@@ -493,6 +495,109 @@ async function deleteSeoMetadataIfPresent(pageType: SeoPageType, pageReferenceId
   }
 }
 
+function hasAutoFieldDrift(existing: SeoMetadata, desc: SeoPageDescriptor): boolean {
+  return (
+    existing.seoTitle !== desc.defaultTitle ||
+    existing.metaDescription !== desc.defaultDescription ||
+    existing.h1Heading !== desc.defaultH1Heading ||
+    existing.mainIntro !== desc.defaultMainIntro ||
+    existing.detailedContent !== desc.defaultDetailedContent ||
+    existing.focusKeyword !== desc.defaultFocusKeyword ||
+    existing.secondaryKeywords !== desc.defaultSecondaryKeywords ||
+    existing.imageAltText !== desc.defaultImageAltText ||
+    existing.canonicalUrl !== desc.defaultCanonical ||
+    existing.ogTitle !== desc.defaultTitle ||
+    existing.ogDescription !== desc.defaultDescription ||
+    existing.pagePath !== desc.pagePath ||
+    existing.pageName !== desc.pageName ||
+    existing.robotsIndex !== desc.isPublished ||
+    existing.robotsFollow !== desc.isPublished ||
+    JSON.stringify(existing.h2Headings || []) !== JSON.stringify(desc.defaultH2Headings) ||
+    JSON.stringify(existing.h3Headings || []) !== JSON.stringify(desc.defaultH3Headings) ||
+    JSON.stringify(existing.faqs || []) !== JSON.stringify(desc.defaultFaqs)
+  );
+}
+
+async function refreshDependentParentAutoSeo(targets: {
+  home?: boolean;
+  branchId?: string;
+  semesterId?: string;
+  subjectId?: string;
+  blogIndex?: boolean;
+}): Promise<void> {
+  try {
+    const [branches, semesters, subjects, papers, blogs, settings] = await Promise.all([
+      getAllBranches(),
+      getAllSemesters(),
+      getAllSubjects(),
+      getAllPapers(),
+      targets.blogIndex ? getAllBlogPosts().catch(() => [] as BlogPost[]) : Promise.resolve([] as BlogPost[]),
+      getWebsiteSettings().catch(() => ({} as WebsiteSettingsMap)),
+    ]);
+
+    const tasks: Array<Promise<unknown>> = [];
+    const siteUrl = settings.siteUrl;
+
+    if (targets.home) {
+      tasks.push(
+        upsertAutoSeoDescriptor(
+          buildHomeSeoDefaults(siteUrl, undefined, settings.siteDescription, {
+            branchCount: branches.length,
+            subjectCount: subjects.length,
+            paperCount: papers.length,
+            branchNames: branches.map((b) => cleanBranchName(b.name)),
+          })
+        )
+      );
+    }
+
+    if (targets.blogIndex) {
+      tasks.push(
+        upsertAutoSeoDescriptor(
+          buildBlogIndexSeoDefaults(siteUrl, undefined, blogs.filter((b) => b.isActive).length)
+        )
+      );
+    }
+
+    const branch = targets.branchId ? branches.find((b) => b.id === targets.branchId) : undefined;
+    if (branch) {
+      tasks.push(
+        upsertAutoSeoDescriptor(
+          buildBranchSeoDefaults(branch, siteUrl, undefined, { semesters, subjects, papers })
+        )
+      );
+    }
+
+    const semester = targets.semesterId ? semesters.find((s) => s.id === targets.semesterId) : undefined;
+    const semBranch = semester ? branches.find((b) => b.id === semester.branchId) : undefined;
+    if (semester && semBranch) {
+      tasks.push(
+        upsertAutoSeoDescriptor(
+          buildSemesterSeoDefaults(semBranch, semester, siteUrl, undefined, { subjects, papers })
+        )
+      );
+    }
+
+    const subject = targets.subjectId ? subjects.find((s) => s.id === targets.subjectId) : undefined;
+    const subjBranch = subject ? branches.find((b) => b.id === subject.branchId) : undefined;
+    const subjSem = subject ? semesters.find((s) => s.id === subject.semesterId) : undefined;
+    if (subject && subjBranch && subjSem) {
+      tasks.push(
+        upsertAutoSeoDescriptor(
+          buildSubjectSeoDefaults(subjBranch, subjSem, subject, siteUrl, undefined, {
+            papers,
+            branchSubjects: subjects,
+          })
+        )
+      );
+    }
+
+    await Promise.all(tasks);
+  } catch {
+    // Non-fatal auto-SEO sync
+  }
+}
+
 export async function saveSeoMetadata(input: {
   pageType: SeoPageType;
   pageReferenceId: string;
@@ -637,17 +742,7 @@ export async function syncAllDefaultSeo(params?: {
         });
       }
       skippedCustomized++;
-    } else if (
-      existing.seoTitle !== desc.defaultTitle ||
-      existing.metaDescription !== desc.defaultDescription ||
-      existing.canonicalUrl !== desc.defaultCanonical ||
-      existing.pagePath !== desc.pagePath ||
-      existing.pageName !== desc.pageName ||
-      existing.robotsIndex !== desc.isPublished ||
-      !existing.h1Heading ||
-      !existing.detailedContent ||
-      !existing.focusKeyword
-    ) {
+    } else if (hasAutoFieldDrift(existing, desc)) {
       await upsertAutoSeoDescriptor(desc);
       updated++;
     }
@@ -740,6 +835,8 @@ export async function saveBranch(
     );
     if (existingId) {
       await syncAllDefaultSeo().catch(() => {});
+    } else {
+      await refreshDependentParentAutoSeo({ home: true });
     }
     return id;
   } catch (error) {
@@ -758,6 +855,7 @@ export async function deleteBranchSafe(branchId: string): Promise<void> {
   try {
     await deleteDoc(doc(db, 'branches', branchId));
     await deleteSeoMetadataIfPresent('branch', branchId);
+    await refreshDependentParentAutoSeo({ home: true });
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `branches/${branchId}`);
   }
@@ -826,6 +924,11 @@ export async function saveSemester(
         )
       );
     }
+    if (existingId) {
+      await syncAllDefaultSeo().catch(() => {});
+    } else {
+      await refreshDependentParentAutoSeo({ home: true, branchId: input.branchId });
+    }
     return id;
   } catch (error) {
     handleFirestoreError(error, existingId ? OperationType.UPDATE : OperationType.CREATE, path);
@@ -833,13 +936,15 @@ export async function saveSemester(
 }
 
 export async function deleteSemesterSafe(semesterId: string): Promise<void> {
-  const subjects = await getAllSubjects();
+  const [subjects, semesters] = await Promise.all([getAllSubjects(), getAllSemesters()]);
   if (subjects.some((s) => s.semesterId === semesterId)) {
     throw new Error('Cannot delete semester because it contains subjects. Delete its subjects first.');
   }
+  const targetSem = semesters.find((s) => s.id === semesterId);
   try {
     await deleteDoc(doc(db, 'semesters', semesterId));
     await deleteSeoMetadataIfPresent('semester', semesterId);
+    await refreshDependentParentAutoSeo({ home: true, branchId: targetSem?.branchId });
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `semesters/${semesterId}`);
   }
@@ -913,9 +1018,10 @@ export async function saveSubject(
       });
     }
 
-    const [branches, semesters, papers, siteUrl] = await Promise.all([
+    const [branches, semesters, updatedSubjects, papers, siteUrl] = await Promise.all([
       getAllBranches(),
       getAllSemesters(),
+      getAllSubjects(),
       getAllPapers(),
       getConfiguredSiteUrl(),
     ]);
@@ -936,9 +1042,18 @@ export async function saveSubject(
           },
           siteUrl,
           undefined,
-          { papers }
+          { papers, branchSubjects: updatedSubjects }
         )
       );
+    }
+    if (existingId) {
+      await syncAllDefaultSeo().catch(() => {});
+    } else {
+      await refreshDependentParentAutoSeo({
+        home: true,
+        branchId: input.branchId,
+        semesterId: input.semesterId,
+      });
     }
     return id;
   } catch (error) {
@@ -947,13 +1062,19 @@ export async function saveSubject(
 }
 
 export async function deleteSubjectSafe(subjectId: string): Promise<void> {
-  const papers = await getAllPapers();
+  const [papers, subjects] = await Promise.all([getAllPapers(), getAllSubjects()]);
   if (papers.some((p) => p.subjectId === subjectId)) {
     throw new Error('Cannot delete subject because it has uploaded question papers. Delete those papers first.');
   }
+  const targetSubj = subjects.find((s) => s.id === subjectId);
   try {
     await deleteDoc(doc(db, 'subjects', subjectId));
     await deleteSeoMetadataIfPresent('subject', subjectId);
+    await refreshDependentParentAutoSeo({
+      home: true,
+      branchId: targetSubj?.branchId,
+      semesterId: targetSubj?.semesterId,
+    });
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `subjects/${subjectId}`);
   }
@@ -1065,6 +1186,12 @@ export async function savePaper(
         )
       );
     }
+    await refreshDependentParentAutoSeo({
+      home: true,
+      branchId: input.branchId,
+      semesterId: input.semesterId,
+      subjectId: input.subjectId,
+    });
     return id;
   } catch (error) {
     handleFirestoreError(error, existingId ? OperationType.UPDATE : OperationType.CREATE, path);
@@ -1077,6 +1204,9 @@ export async function deletePaperRecord(
   storagePath?: string
 ): Promise<void> {
   try {
+    const existingSnap = await getDoc(doc(db, 'papers', paperId)).catch(() => null);
+    const existingData = existingSnap?.exists() ? (existingSnap.data() as Partial<Paper>) : undefined;
+
     await deleteDoc(doc(db, 'papers', paperId));
     await deleteSeoMetadataIfPresent('paper', paperId);
     await deleteDoc(doc(db, 'paper_stats', paperId)).catch(() => {});
@@ -1099,6 +1229,13 @@ export async function deletePaperRecord(
         }
       }
     }
+
+    await refreshDependentParentAutoSeo({
+      home: true,
+      branchId: existingData?.branchId,
+      semesterId: existingData?.semesterId,
+      subjectId: existingData?.subjectId,
+    });
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `papers/${paperId}`);
   }
@@ -1433,6 +1570,7 @@ export async function deleteBlogPost(postId: string): Promise<void> {
   try {
     await deleteDoc(doc(db, 'blog_posts', postId));
     await deleteSeoMetadataIfPresent('blog', postId);
+    await refreshDependentParentAutoSeo({ blogIndex: true });
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `blog_posts/${postId}`);
   }

@@ -78,42 +78,54 @@ function decodeFields(fields?: Record<string, FirestoreValue>): Record<string, u
 }
 
 async function queryActive(collectionName: string): Promise<Array<Record<string, unknown>>> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 5000);
+  const results: Array<Record<string, unknown>> = [];
+  const batchSize = 500;
+  let offset = 0;
   try {
-    const url = `${FIRESTORE_REST_BASE}:runQuery?key=${encodeURIComponent(cfg.apiKey)}`;
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      signal: controller.signal,
-      body: JSON.stringify({
-        structuredQuery: {
-          from: [{ collectionId: collectionName }],
-          where: {
-            fieldFilter: {
-              field: { fieldPath: 'isActive' },
-              op: 'EQUAL',
-              value: { booleanValue: true },
+    while (true) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 5000);
+      try {
+        const url = `${FIRESTORE_REST_BASE}:runQuery?key=${encodeURIComponent(cfg.apiKey)}`;
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: controller.signal,
+          body: JSON.stringify({
+            structuredQuery: {
+              from: [{ collectionId: collectionName }],
+              where: {
+                fieldFilter: {
+                  field: { fieldPath: 'isActive' },
+                  op: 'EQUAL',
+                  value: { booleanValue: true },
+                },
+              },
+              limit: batchSize,
+              offset,
             },
-          },
-          limit: 1000,
-        },
-      }),
-    });
-    if (!res.ok) return [];
-    const rows = (await res.json()) as Array<{
-      document?: { name?: string; fields?: Record<string, FirestoreValue> };
-    }>;
-    return rows
-      .filter((r) => r.document?.fields)
-      .map((r) => ({
-        id: r.document!.name?.split('/').pop() || '',
-        ...decodeFields(r.document!.fields),
-      }));
+          }),
+        });
+        if (!res.ok) break;
+        const rows = (await res.json()) as Array<{
+          document?: { name?: string; fields?: Record<string, FirestoreValue> };
+        }>;
+        const docs = rows
+          .filter((r) => r.document?.fields)
+          .map((r) => ({
+            id: r.document!.name?.split('/').pop() || '',
+            ...decodeFields(r.document!.fields),
+          }));
+        results.push(...docs);
+        if (docs.length < batchSize) break;
+        offset += docs.length;
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+    return results;
   } catch {
-    return [];
-  } finally {
-    clearTimeout(timer);
+    return results;
   }
 }
 
@@ -232,15 +244,25 @@ export default async function handler(req: ServerlessReq, res: ServerlessRes) {
   const base = normalizeHttpOrigin(siteUrlSetting) || envSiteUrl || origin;
 
   const seoById = new Map(seoList.map((s) => [String(s.id), s]));
+  const seoByPath = new Map(
+    seoList
+      .filter((s) => typeof s.pagePath === 'string' && s.pagePath)
+      .map((s) => {
+        const p = String(s.pagePath).trim().replace(/\/+$/, '') || '/';
+        return [p, s] as const;
+      })
+  );
   const today = new Date().toISOString().split('T')[0];
 
-  const isIndexable = (seoId: string): boolean => {
-    const rec = seoById.get(seoId);
+  const isIndexable = (seoId: string, pagePath: string): boolean => {
+    const normPath = pagePath.trim().replace(/\/+$/, '') || '/';
+    const rec = seoById.get(seoId) || seoByPath.get(normPath);
     return !(rec && rec.robotsIndex === false);
   };
 
-  const pickLastMod = (seoId: string, entityUpdated?: unknown): string => {
-    const rec = seoById.get(seoId);
+  const pickLastMod = (seoId: string, pagePath: string, entityUpdated?: unknown): string => {
+    const normPath = pagePath.trim().replace(/\/+$/, '') || '/';
+    const rec = seoById.get(seoId) || seoByPath.get(normPath);
     const candidates = [rec?.updatedAt, entityUpdated]
       .map((v) => (typeof v === 'string' && v ? v.split('T')[0] : ''))
       .filter(Boolean)
@@ -249,20 +271,26 @@ export default async function handler(req: ServerlessReq, res: ServerlessRes) {
   };
 
   const urls: Array<{ loc: string; lastmod: string; changefreq: string; priority: string }> = [];
+  const seenLocs = new Set<string>();
+  const addUrl = (entry: { loc: string; lastmod: string; changefreq: string; priority: string }) => {
+    if (seenLocs.has(entry.loc)) return;
+    seenLocs.add(entry.loc);
+    urls.push(entry);
+  };
 
-  if (isIndexable('seo-home-home')) {
-    urls.push({
+  if (isIndexable('seo-home-home', '/')) {
+    addUrl({
       loc: `${base}/`,
-      lastmod: pickLastMod('seo-home-home'),
+      lastmod: pickLastMod('seo-home-home', '/'),
       changefreq: 'daily',
       priority: '1.0',
     });
   }
 
-  if (isIndexable('seo-blog-index')) {
-    urls.push({
+  if (isIndexable('seo-blog-index', '/blog')) {
+    addUrl({
       loc: `${base}/blog`,
-      lastmod: pickLastMod('seo-blog-index'),
+      lastmod: pickLastMod('seo-blog-index', '/blog'),
       changefreq: 'weekly',
       priority: '0.8',
     });
@@ -277,10 +305,10 @@ export default async function handler(req: ServerlessReq, res: ServerlessRes) {
   ];
   for (const st of staticEntries) {
     const seoId = `seo-static-${st.id}`;
-    if (isIndexable(seoId)) {
-      urls.push({
+    if (isIndexable(seoId, st.path)) {
+      addUrl({
         loc: `${base}${st.path}`,
-        lastmod: pickLastMod(seoId),
+        lastmod: pickLastMod(seoId, st.path),
         changefreq: st.freq,
         priority: st.prio,
       });
@@ -292,11 +320,13 @@ export default async function handler(req: ServerlessReq, res: ServerlessRes) {
   const subjById = new Map(subjects.map((s) => [String(s.id), s]));
 
   for (const b of branches) {
+    if (!b.slug) continue;
+    const p = `/${String(b.slug)}`;
     const seoId = `seo-branch-${String(b.id)}`;
-    if (!isIndexable(seoId)) continue;
-    urls.push({
-      loc: `${base}/${b.slug}`,
-      lastmod: pickLastMod(seoId, b.updatedAt),
+    if (!isIndexable(seoId, p)) continue;
+    addUrl({
+      loc: `${base}${p}`,
+      lastmod: pickLastMod(seoId, p, b.updatedAt),
       changefreq: 'weekly',
       priority: '0.9',
     });
@@ -304,11 +334,13 @@ export default async function handler(req: ServerlessReq, res: ServerlessRes) {
 
   for (const sem of semesters) {
     const b = branchById.get(String(sem.branchId));
+    if (!b?.slug) continue;
+    const p = `/${String(b.slug)}/semester-${sem.semesterNumber}`;
     const seoId = `seo-semester-${String(sem.id)}`;
-    if (!b || !isIndexable(seoId)) continue;
-    urls.push({
-      loc: `${base}/${b.slug}/semester-${sem.semesterNumber}`,
-      lastmod: pickLastMod(seoId, sem.updatedAt),
+    if (!isIndexable(seoId, p)) continue;
+    addUrl({
+      loc: `${base}${p}`,
+      lastmod: pickLastMod(seoId, p, sem.updatedAt),
       changefreq: 'weekly',
       priority: '0.8',
     });
@@ -317,11 +349,13 @@ export default async function handler(req: ServerlessReq, res: ServerlessRes) {
   for (const subj of subjects) {
     const b = branchById.get(String(subj.branchId));
     const sem = semById.get(String(subj.semesterId));
+    if (!b?.slug || !sem || !subj.slug) continue;
+    const p = `/${String(b.slug)}/semester-${sem.semesterNumber}/${String(subj.slug)}`;
     const seoId = `seo-subject-${String(subj.id)}`;
-    if (!b || !sem || !isIndexable(seoId)) continue;
-    urls.push({
-      loc: `${base}/${b.slug}/semester-${sem.semesterNumber}/${subj.slug}`,
-      lastmod: pickLastMod(seoId, subj.updatedAt),
+    if (!isIndexable(seoId, p)) continue;
+    addUrl({
+      loc: `${base}${p}`,
+      lastmod: pickLastMod(seoId, p, subj.updatedAt),
       changefreq: 'weekly',
       priority: '0.8',
     });
@@ -331,22 +365,26 @@ export default async function handler(req: ServerlessReq, res: ServerlessRes) {
     const subj = subjById.get(String(pap.subjectId));
     const b = branchById.get(String(pap.branchId));
     const sem = semById.get(String(pap.semesterId));
+    if (!subj?.slug || !b?.slug || !sem || !pap.slug) continue;
+    const p = `/${String(b.slug)}/semester-${sem.semesterNumber}/${String(subj.slug)}/${String(pap.slug)}`;
     const seoId = `seo-paper-${String(pap.id)}`;
-    if (!subj || !b || !sem || !isIndexable(seoId)) continue;
-    urls.push({
-      loc: `${base}/${b.slug}/semester-${sem.semesterNumber}/${subj.slug}/${pap.slug}`,
-      lastmod: pickLastMod(seoId, pap.updatedAt),
+    if (!isIndexable(seoId, p)) continue;
+    addUrl({
+      loc: `${base}${p}`,
+      lastmod: pickLastMod(seoId, p, pap.updatedAt),
       changefreq: 'monthly',
       priority: '0.7',
     });
   }
 
   for (const post of blogs) {
+    if (!post.slug) continue;
+    const p = `/blog/${String(post.slug)}`;
     const seoId = `seo-blog-${String(post.id)}`;
-    if (!post.slug || !isIndexable(seoId)) continue;
-    urls.push({
-      loc: `${base}/blog/${post.slug}`,
-      lastmod: pickLastMod(seoId, post.updatedAt || post.publishedAt),
+    if (!isIndexable(seoId, p)) continue;
+    addUrl({
+      loc: `${base}${p}`,
+      lastmod: pickLastMod(seoId, p, post.updatedAt || post.publishedAt),
       changefreq: 'monthly',
       priority: '0.7',
     });
