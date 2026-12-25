@@ -48,9 +48,15 @@ export function SeoHead({
   paperSchema,
   articleSchema,
 }: SeoHeadProps) {
-  const { settings, seoMetadata } = useCatalog();
+  const { settings, seoMetadata, loading: catalogLoading } = useCatalog();
 
   useEffect(() => {
+    // Avoid overwriting SSR-delivered <title> and meta tags with placeholder fallback titles
+    // during initial hydration while CatalogContext is still loading Firestore data.
+    if (catalogLoading && !noindex && seoMetadata.length === 0) {
+      return;
+    }
+
     const normalizedPath = normalizePagePath(path);
     const dbRecord = noindex
       ? undefined
@@ -65,7 +71,7 @@ export function SeoHead({
       normalizedPath === '/' ? `${baseOrigin}/` : `${baseOrigin}${normalizedPath}`;
 
     const effectiveTitle = normalizeSingleLineText(
-      resolvedSeo?.seoTitle || activeCustomRecord?.seoTitle || title
+      resolvedSeo?.seoTitle || dbRecord?.seoTitle || title
     );
     const effectiveDescription = normalizeSingleLineText(
       resolvedSeo?.metaDescription || activeCustomRecord?.metaDescription || description
@@ -77,7 +83,7 @@ export function SeoHead({
         : defaultCanonical;
 
     const effectiveOgTitle = normalizeSingleLineText(
-      resolvedSeo?.ogTitle || activeCustomRecord?.ogTitle || effectiveTitle
+      resolvedSeo?.ogTitle || dbRecord?.ogTitle || effectiveTitle
     );
     const effectiveOgDescription = normalizeSingleLineText(
       resolvedSeo?.ogDescription || activeCustomRecord?.ogDescription || effectiveDescription
@@ -262,6 +268,7 @@ export function SeoHead({
     articleSchema,
     settings,
     seoMetadata,
+    catalogLoading,
   ]);
 
   return null;

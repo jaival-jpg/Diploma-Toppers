@@ -15,7 +15,10 @@ import {
   XCircle,
 } from 'lucide-react';
 import { analyzePageSeo } from '../../services/seoAnalyzer';
-import { syncAllDefaultSeo } from '../../services/firestoreCatalog';
+import {
+  syncAllDefaultSeo,
+  synchronizeSavedSeoTitlesToHtml,
+} from '../../services/firestoreCatalog';
 import {
   collectCatalogPageDescriptors,
   mergeDescriptorWithSeo,
@@ -151,6 +154,7 @@ export function SeoManagementManager({
   const [issueFilter, setIssueFilter] = useState<IssueFilter>('ALL');
 
   const [syncing, setSyncing] = useState(false);
+  const [addingTitles, setAddingTitles] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [editingSeoId, setEditingSeoId] = useState<string | null>(null);
@@ -374,6 +378,34 @@ export function SeoManagementManager({
     }
   };
 
+  const handleAddTitles = async () => {
+    setError(null);
+    setStatusMessage(null);
+    setAddingTitles(true);
+    try {
+      const report = await synchronizeSavedSeoTitlesToHtml();
+      await onRefresh();
+      setStatusMessage(
+        `Successfully synchronized ${report.syncedCount} of ${report.totalPages} saved SEO titles with the HTML <title> system.`
+      );
+
+      const issueLines: string[] = [];
+      for (const item of report.missingPages) {
+        issueLines.push(`Missing SEO Title — ${item.pageName} (${item.pagePath}): ${item.reason}`);
+      }
+      for (const item of report.failedPages) {
+        issueLines.push(`Sync Failed — ${item.pageName} (${item.pagePath}): ${item.reason}`);
+      }
+      if (issueLines.length > 0) {
+        setError(issueLines.join('\n'));
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to synchronize saved SEO titles.');
+    } finally {
+      setAddingTitles(false);
+    }
+  };
+
   const handleExportCsv = () => {
     const headers = [
       'Page Name',
@@ -469,7 +501,16 @@ export function SeoManagementManager({
         <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
-            disabled={syncing}
+            disabled={syncing || addingTitles}
+            onClick={() => void handleAddTitles()}
+            className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-[#202124] transition-colors hover:border-[#1769D2] hover:text-[#1769D2] disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+          >
+            {addingTitles ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
+            <span>Add Titles</span>
+          </button>
+          <button
+            type="button"
+            disabled={syncing || addingTitles}
             onClick={() => void handleBulkGenerateDefaults()}
             className="inline-flex min-h-[40px] items-center gap-2 rounded-xl bg-[#1769D2] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#0D47A1] disabled:opacity-60"
           >
@@ -526,7 +567,7 @@ export function SeoManagementManager({
       </div>
 
       {error && (
-        <div className="rounded-xl border border-red-200 bg-red-50 p-3.5 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300">
+        <div className="whitespace-pre-line rounded-xl border border-red-200 bg-red-50 p-3.5 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300">
           {error}
         </div>
       )}

@@ -38,8 +38,17 @@ import {
   cleanBranchName,
   collectCatalogPageDescriptors,
   getSeoDocId,
+  mergeDescriptorWithSeo,
+  normalizePagePath,
+  normalizeSingleLineText,
+  resolveSiteOrigin,
   type SeoPageDescriptor,
 } from './seoDefaults';
+import {
+  escapeHtml,
+  injectSeoIntoHtml,
+  resolveRouteSeoFromData,
+} from './seoRouteResolver';
 
 function toIsoString(val: unknown): string | undefined {
   if (!val) return undefined;
@@ -1587,4 +1596,209 @@ export async function saveWebsiteSetting(settingKey: string, settingValue: strin
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `website_settings/${cleanKey}`);
   }
+}
+
+export interface SeoTitleSyncIssue {
+  pageName: string;
+  pagePath: string;
+  reason: string;
+}
+
+export interface SeoTitleSyncReport {
+  totalPages: number;
+  syncedCount: number;
+  missingPages: SeoTitleSyncIssue[];
+  failedPages: SeoTitleSyncIssue[];
+}
+
+const SYNC_VERIFICATION_HTML_SHELL = `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>DiplomaToppers</title>
+    <meta name="description" content="" />
+    <meta property="og:title" content="" />
+    <meta property="og:description" content="" />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:title" content="" />
+    <meta name="twitter:description" content="" />
+    <!-- SEO_META_INJECT -->
+  </head>
+  <body>
+    <div id="root"></div>
+    <!-- SSR_SEO_FALLBACK -->
+  </body>
+</html>`;
+
+export async function synchronizeSavedSeoTitlesToHtml(): Promise<SeoTitleSyncReport> {
+  const [branches, semesters, subjects, papers, blogs, settings, existingSeo] = await Promise.all([
+    getAllBranches(),
+    getAllSemesters(),
+    getAllSubjects(),
+    getAllPapers(),
+    getAllBlogPosts(),
+    getWebsiteSettings(),
+    getAllSeoMetadata(),
+  ]);
+
+  const browserOrigin =
+    typeof window !== 'undefined' ? window.location.origin : 'https://diplomatoppers.vercel.app';
+  const effectiveOrigin = resolveSiteOrigin(settings.siteUrl, browserOrigin);
+
+  const descriptors = collectCatalogPageDescriptors({
+    branches,
+    semesters,
+    subjects,
+    papers,
+    blogs,
+    siteUrl: settings.siteUrl,
+    siteDescription: settings.siteDescription,
+  });
+
+  const seoById = new Map<string, SeoMetadata>();
+  const seoByPath = new Map<string, SeoMetadata>();
+  for (const item of existingSeo) {
+    if (item.id) seoById.set(item.id, item);
+    if (item.pagePath) {
+      seoByPath.set(normalizePagePath(item.pagePath), item);
+    }
+  }
+
+  const activeBranches = branches.filter((b) => b.isActive);
+  const activeSemesters = semesters.filter((s) => s.isActive);
+  const activeSubjects = subjects.filter((s) => s.isActive);
+  const activePapers = papers.filter((p) => p.isActive);
+  const activeBlogs = blogs.filter((b) => b.isActive);
+
+  let syncedCount = 0;
+  const missingPages: SeoTitleSyncIssue[] = [];
+  const failedPages: SeoTitleSyncIssue[] = [];
+
+  for (const descriptor of descriptors) {
+    const normalizedPath = normalizePagePath(descriptor.pagePath);
+    const stored = seoById.get(descriptor.seoId) || seoByPath.get(normalizedPath);
+    const savedTitle = normalizeSingleLineText(stored?.seoTitle);
+
+    if (!stored || !savedTitle) {
+      missingPages.push({
+        pageName: descriptor.pageName,
+        pagePath: descriptor.pagePath,
+        reason: !stored
+          ? 'No saved SEO metadata record found in Firestore.'
+          : 'Saved SEO title field is empty in Firestore.',
+      });
+      continue;
+    }
+
+    const expectedEscapedTitle = escapeHtml(savedTitle);
+
+    if (descriptor.isPublished) {
+      const ssrSeo = resolveRouteSeoFromData({
+        pathname: descriptor.pagePath,
+        origin: effectiveOrigin,
+        branches: activeBranches,
+        semesters: activeSemesters,
+        subjects: activeSubjects,
+        papers: activePapers,
+        blogs: activeBlogs,
+        settings,
+        seoList: existingSeo,
+      });
+
+      if (ssrSeo.isNotFound) {
+        failedPages.push({
+          pageName: descriptor.pageName,
+          pagePath: descriptor.pagePath,
+          reason: 'Published route did not resolve to an active page in HTML route resolution.',
+        });
+        continue;
+      }
+
+      const renderedHtml = injectSeoIntoHtml(SYNC_VERIFICATION_HTML_SHELL, ssrSeo);
+      const titleMatches = [...renderedHtml.matchAll(/<title\b[^>]*>([\s\S]*?)<\/title>/gi)];
+      if (titleMatches.length !== 1 || titleMatches[0][1] !== expectedEscapedTitle) {
+        failedPages.push({
+          pageName: descriptor.pageName,
+          pagePath: descriptor.pagePath,
+          reason: `HTML <title> tag mismatch (found ${titleMatches.length} title tag(s)).`,
+        });
+        continue;
+      }
+    } else {
+      const resolved = mergeDescriptorWithSeo(descriptor, stored);
+      const renderedHtml = injectSeoIntoHtml(SYNC_VERIFICATION_HTML_SHELL, {
+        title: resolved.seoTitle,
+        description: resolved.metaDescription,
+        keywords: '',
+        h1Heading: resolved.h1Heading,
+        h2Headings: resolved.h2Headings,
+        h3Headings: resolved.h3Headings,
+        mainIntro: resolved.mainIntro,
+        detailedContent: resolved.detailedContent,
+        faqs: resolved.faqs,
+        ogTitle: resolved.ogTitle,
+        ogDescription: resolved.ogDescription,
+        ogImageUrl: resolved.ogImageUrl,
+        ogType: 'website',
+        canonical: resolved.canonicalUrl,
+        robots: 'noindex, nofollow',
+        noindex: true,
+        isNotFound: false,
+        googleVerification: '',
+        jsonLd: [],
+        ssrFallbackHtml: '',
+      });
+      const titleMatches = [...renderedHtml.matchAll(/<title\b[^>]*>([\s\S]*?)<\/title>/gi)];
+      if (
+        titleMatches.length !== 1 ||
+        titleMatches[0][1] !== expectedEscapedTitle ||
+        normalizeSingleLineText(resolved.seoTitle) !== savedTitle
+      ) {
+        failedPages.push({
+          pageName: descriptor.pageName,
+          pagePath: descriptor.pagePath,
+          reason: 'Unpublished page saved SEO title did not map cleanly into HTML <title>.',
+        });
+        continue;
+      }
+    }
+
+    syncedCount++;
+  }
+
+  // Verify live SSR HTML endpoint on homepage when reachable
+  if (typeof fetch === 'function' && typeof window !== 'undefined') {
+    const homeDesc = descriptors.find((d) => d.pagePath === '/');
+    const homeStored = homeDesc
+      ? seoById.get(homeDesc.seoId) || seoByPath.get('/')
+      : undefined;
+    const expectedHomeTitle = normalizeSingleLineText(homeStored?.seoTitle);
+    if (homeDesc && expectedHomeTitle) {
+      try {
+        const res = await fetch('/api/page?route=/');
+        const contentType = res.headers.get('content-type') || '';
+        if (res.ok && contentType.includes('text/html')) {
+          const liveHtml = await res.text();
+          const matches = [...liveHtml.matchAll(/<title\b[^>]*>([\s\S]*?)<\/title>/gi)];
+          if (matches.length !== 1 || matches[0][1] !== escapeHtml(expectedHomeTitle)) {
+            failedPages.push({
+              pageName: homeDesc.pageName,
+              pagePath: '/',
+              reason: `Live SSR HTML endpoint returned mismatched <title> tag (${matches[0]?.[1] || 'missing'}).`,
+            });
+            syncedCount = Math.max(0, syncedCount - 1);
+          }
+        }
+      } catch {
+        // Ignore network error if SSR endpoint is offline in static preview
+      }
+    }
+  }
+
+  return {
+    totalPages: descriptors.length,
+    syncedCount,
+    missingPages,
+    failedPages,
+  };
 }

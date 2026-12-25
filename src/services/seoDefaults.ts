@@ -956,12 +956,14 @@ export function mergeDescriptorWithSeo(
   const s = stored || {};
   const isCustom = Boolean(s.isCustomized);
 
-  // Only honor saved text/content overrides when the page has been manually customized.
-  // Auto-generated pages (isCustomized === false) always resolve from the live descriptor
-  // so improved templates, paper counts, and duplicate-free defaults apply consistently
-  // across React, SSR HTML, Admin Inventory, and Previews without overwriting custom DB edits.
+  // Honor any saved SEO Title in Firestore verbatim (whether manually customized or previously saved)
+  // without inventing or rewriting titles. Non-customized content/descriptions still fall back cleanly
+  // when not customized.
   if (!isCustom) {
-    const effectiveTitle = descriptor.defaultTitle;
+    const savedTitle = normalizeSingleLineText(s.seoTitle);
+    const effectiveTitle = savedTitle || descriptor.defaultTitle;
+    const savedOgTitle = normalizeSingleLineText(s.ogTitle);
+    const effectiveOgTitle = savedOgTitle || effectiveTitle;
     const effectiveDesc = descriptor.defaultDescription;
     const effectiveRobotsIndex = !descriptor.isPublished
       ? false
@@ -992,7 +994,7 @@ export function mergeDescriptorWithSeo(
       faqs: descriptor.defaultFaqs,
       imageAltText: descriptor.defaultImageAltText,
       canonicalUrl: descriptor.defaultCanonical,
-      ogTitle: effectiveTitle,
+      ogTitle: effectiveOgTitle,
       ogDescription: effectiveDesc,
       ogImageUrl: typeof s.ogImageUrl === 'string' ? s.ogImageUrl.trim() : '',
       robotsIndex: effectiveRobotsIndex,

@@ -298,6 +298,12 @@ export default async function handler(req: ServerlessReq, res: ServerlessRes) {
     }
   }
 
+  try {
+    routePath = decodeURIComponent(routePath);
+  } catch {
+    // Keep original routePath if malformed
+  }
+
   const isAdminRoute = routePath.startsWith('/admin');
   let html = await loadIndexTemplate(origin);
   let statusCode = 200;

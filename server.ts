@@ -1100,6 +1100,72 @@ async function startServer() {
     app.use(express.static(distDir, { index: false }));
   }
 
+  const renderSsrPageHtml = async (req: Request, targetPath: string) => {
+    const prodShell = path.resolve(process.cwd(), 'dist', '_shell.html');
+    const prodIndex = path.resolve(process.cwd(), 'dist', 'index.html');
+    const templatePath = IS_PROD
+      ? fs.existsSync(prodShell)
+        ? prodShell
+        : prodIndex
+      : path.resolve(process.cwd(), 'index.html');
+    let html = fs.readFileSync(templatePath, 'utf8');
+
+    if (vite) {
+      html = await vite.transformIndexHtml(req.originalUrl, html);
+    }
+
+    const origin = getCanonicalOrigin(req);
+    const [branches, semesters, subjects, papers, blogs, settingsList, seoList] = await Promise.all([
+      firestoreRunActiveQuery('branches'),
+      firestoreRunActiveQuery('semesters'),
+      firestoreRunActiveQuery('subjects'),
+      firestoreRunActiveQuery('papers'),
+      firestoreRunActiveQuery('blog_posts'),
+      firestoreListCollection('website_settings'),
+      firestoreListCollection('seo_metadata'),
+    ]);
+
+    const seo = resolveRouteSeoFromData({
+      pathname: targetPath,
+      origin,
+      branches: branches as unknown as Branch[],
+      semesters: semesters as unknown as Semester[],
+      subjects: subjects as unknown as Subject[],
+      papers: papers as unknown as Paper[],
+      blogs: blogs as unknown as BlogPost[],
+      settings: buildSettingsMapFromDocs(settingsList),
+      seoList: seoList as unknown as SeoMetadata[],
+      googleEnvToken: process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION,
+      siteUrlEnv: process.env.NEXT_PUBLIC_SITE_URL,
+    });
+
+    html = injectSeoIntoHtml(html, seo);
+    return { html, seo };
+  };
+
+  app.get('/api/page', async (req, res, next) => {
+    try {
+      const rawRoute = typeof req.query.route === 'string' ? req.query.route : '/';
+      let routePath = rawRoute.startsWith('/') ? rawRoute : `/${rawRoute}`;
+      try {
+        routePath = decodeURIComponent(routePath);
+      } catch {
+        // Keep raw routePath if malformed
+      }
+      const { html, seo } = await renderSsrPageHtml(req, routePath);
+      if (routePath.startsWith('/admin')) {
+        res.setHeader('Cache-Control', 'no-store');
+        res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+      }
+      res.status(seo.isNotFound ? 404 : 200).set({ 'Content-Type': 'text/html; charset=utf-8' }).end(html);
+    } catch (err) {
+      if (vite && err instanceof Error) {
+        vite.ssrFixStacktrace(err);
+      }
+      next(err);
+    }
+  });
+
   app.get('*', async (req, res, next) => {
     if (req.path.startsWith('/api/')) {
       next();
@@ -1107,47 +1173,12 @@ async function startServer() {
     }
 
     try {
-      const prodShell = path.resolve(process.cwd(), 'dist', '_shell.html');
-      const prodIndex = path.resolve(process.cwd(), 'dist', 'index.html');
-      const templatePath = IS_PROD
-        ? fs.existsSync(prodShell)
-          ? prodShell
-          : prodIndex
-        : path.resolve(process.cwd(), 'index.html');
-      let html = fs.readFileSync(templatePath, 'utf8');
-
-      if (vite) {
-        html = await vite.transformIndexHtml(req.originalUrl, html);
+      const { html, seo } = await renderSsrPageHtml(req, req.path);
+      if (req.path.startsWith('/admin')) {
+        res.setHeader('Cache-Control', 'no-store');
+        res.setHeader('X-Robots-Tag', 'noindex, nofollow');
       }
-
-      const origin = getCanonicalOrigin(req);
-      const [branches, semesters, subjects, papers, blogs, settingsList, seoList] = await Promise.all([
-        firestoreRunActiveQuery('branches'),
-        firestoreRunActiveQuery('semesters'),
-        firestoreRunActiveQuery('subjects'),
-        firestoreRunActiveQuery('papers'),
-        firestoreRunActiveQuery('blog_posts'),
-        firestoreListCollection('website_settings'),
-        firestoreListCollection('seo_metadata'),
-      ]);
-
-      const seo = resolveRouteSeoFromData({
-        pathname: req.path,
-        origin,
-        branches: branches as unknown as Branch[],
-        semesters: semesters as unknown as Semester[],
-        subjects: subjects as unknown as Subject[],
-        papers: papers as unknown as Paper[],
-        blogs: blogs as unknown as BlogPost[],
-        settings: buildSettingsMapFromDocs(settingsList),
-        seoList: seoList as unknown as SeoMetadata[],
-        googleEnvToken: process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION,
-        siteUrlEnv: process.env.NEXT_PUBLIC_SITE_URL,
-      });
-
-      html = injectSeoIntoHtml(html, seo);
-
-      res.status(seo.isNotFound ? 404 : 200).set({ 'Content-Type': 'text/html' }).end(html);
+      res.status(seo.isNotFound ? 404 : 200).set({ 'Content-Type': 'text/html; charset=utf-8' }).end(html);
     } catch (err) {
       if (vite && err instanceof Error) {
         vite.ssrFixStacktrace(err);

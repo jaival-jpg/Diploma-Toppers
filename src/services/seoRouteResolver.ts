@@ -267,7 +267,13 @@ export function resolveRouteSeoFromData(params: {
     dataLoadFailed = false,
   } = params;
 
-  const cleanPath = normalizePagePath(pathname || '/');
+  let decodedPathname = pathname || '/';
+  try {
+    decodedPathname = decodeURIComponent(decodedPathname);
+  } catch {
+    // Keep original pathname if percent-encoding is malformed
+  }
+  const cleanPath = normalizePagePath(decodedPathname);
   const effectiveOrigin =
     normalizeHttpOrigin(settings.siteUrl) || normalizeHttpOrigin(siteUrlEnv) || origin;
   const googleVerification = sanitizeVerificationToken(
@@ -842,8 +848,24 @@ export function injectSeoIntoHtml(html: string, seo: ResolvedSsrRouteSeo): strin
   const safeOgTitle = escapeHtml(normalizeSingleLineText(seo.ogTitle));
   const safeOgDesc = escapeHtml(normalizeSingleLineText(seo.ogDescription));
 
-  return html
-    .replace(/<title>[\s\S]*?<\/title>/i, `<title>${safeTitle}</title>`)
+  const titleTag = `<title>${safeTitle}</title>`;
+  let updatedHtml = html;
+  if (/<title\b[^>]*>[\s\S]*?<\/title>/i.test(updatedHtml)) {
+    let replacedFirstTitle = false;
+    updatedHtml = updatedHtml.replace(/<title\b[^>]*>[\s\S]*?<\/title>/gi, () => {
+      if (!replacedFirstTitle) {
+        replacedFirstTitle = true;
+        return titleTag;
+      }
+      return '';
+    });
+  } else if (/<\/head>/i.test(updatedHtml)) {
+    updatedHtml = updatedHtml.replace(/<\/head>/i, `  ${titleTag}\n  </head>`);
+  } else {
+    updatedHtml = `${titleTag}\n${updatedHtml}`;
+  }
+
+  return updatedHtml
     .replace(
       /<meta\b[^>]*name=["']description["'][^>]*\/?>/i,
       `<meta name="description" content="${safeDesc}" />`
